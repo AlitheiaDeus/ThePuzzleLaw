@@ -1,19 +1,20 @@
 // Custom merged-block renderer & quick-setup editor for Block Escape
+import { resolveColor, colorTint } from "/renderers/palette.js";
 
 const BRUSHES = [
   { token: "o", label: "Erase", kind: "erase", color: "transparent" },
-  { token: "x", label: "Wall (#)", kind: "terrain", color: "#3d434c" },
-  { token: "T", label: "Goal (★)", kind: "terrain", color: "rgba(34, 197, 94, 0.35)" },
-  { token: "t", label: "Target (Yellow)", kind: "block", color: "#facc15" },
-  { token: "g", label: "Omni (Green)", kind: "block", color: "#22c55e" },
-  { token: "r", label: "Horiz ↔ (Red)", kind: "block", color: "#ef4444" },
-  { token: "b", label: "Vert ↕ (Blue)", kind: "block", color: "#3b82f6" },
-  { token: "__oneway__", label: "1-Way (Purple)", kind: "block", color: "#a855f7" },
-  { token: "__portal__", label: "Portal", kind: "terrain", color: "#a855f7" },
-  { token: "__portal_link__", label: "Portal Link ↔", kind: "tool", color: "#ec4899" },
-  { token: "__ice__", label: "Ice Toggle ❄️", kind: "tool", color: "#e0f2fe" },
-  { token: "__chain_same__", label: "Chain Same 🔗", kind: "tool", color: "#38bdf8" },
-  { token: "__chain_invert__", label: "Chain Opp ⇄", kind: "tool", color: "#fb923c" },
+  { token: "x", label: "Wall (#)", kind: "terrain", color: resolveColor("wall") },
+  { token: "T", label: "Goal (★)", kind: "terrain", color: colorTint("green", 35) },
+  { token: "t", label: "Target (Yellow)", kind: "block", color: resolveColor("yellow") },
+  { token: "g", label: "Omni (Green)", kind: "block", color: resolveColor("green") },
+  { token: "r", label: "Horiz ↔ (Red)", kind: "block", color: resolveColor("red") },
+  { token: "b", label: "Vert ↕ (Blue)", kind: "block", color: resolveColor("blue") },
+  { token: "__oneway__", label: "1-Way (Purple)", kind: "block", color: resolveColor("purple") },
+  { token: "__portal__", label: "Portal", kind: "terrain", color: resolveColor("purple") },
+  { token: "__portal_link__", label: "Portal Link ↔", kind: "tool", color: resolveColor("pink") },
+  { token: "__ice__", label: "Ice Toggle ❄️", kind: "tool", color: resolveColor("cyan") },
+  { token: "__chain_same__", label: "Chain Same 🔗", kind: "tool", color: resolveColor("cyan") },
+  { token: "__chain_invert__", label: "Chain Opp ⇄", kind: "tool", color: resolveColor("orange") },
 ];
 
 const ONEWAY_DIRS = [
@@ -67,14 +68,12 @@ const TARGET_DIRS = [
 ];
 
 const GREEN_SHADES = [
-  "#22c55e",
-  "#16a34a",
-  "#10b981",
-  "#4ade80",
-  "#059669",
-  "#15803d",
-  "#34d399",
-  "#0d9488",
+  resolveColor("green"),
+  "color-mix(in srgb, var(--pal-green) 84%, var(--pal-teal))",
+  resolveColor("teal"),
+  "color-mix(in srgb, var(--pal-green) 78%, var(--pal-lime))",
+  resolveColor("lime"),
+  "color-mix(in srgb, var(--pal-green) 82%, var(--pal-ink-dark))",
 ];
 
 const DIR_GLYPH = {
@@ -233,14 +232,14 @@ function hashStr(s) {
 }
 
 function pieceColor(baseChar, tokenStr, pieceId) {
-  if (baseChar === "t") return "#facc15";
+  if (baseChar === "t") return resolveColor("yellow");
   if (baseChar === "g") {
     const idx = pieceId >= 0 ? pieceId : hashStr(tokenStr || "g");
     return GREEN_SHADES[idx % GREEN_SHADES.length];
   }
-  if (baseChar === "r") return "#ef4444";
-  if (baseChar === "b") return "#3b82f6";
-  if ("nsew".includes(baseChar)) return "#a855f7";
+  if (baseChar === "r") return resolveColor("red");
+  if (baseChar === "b") return resolveColor("blue");
+  if ("nsew".includes(baseChar)) return resolveColor("purple");
   return "var(--accent-hot)";
 }
 

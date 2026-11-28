@@ -716,5 +716,41 @@ def test_state_density_warning_thresholds():
     assert evaluate_state_density({"visited": 2_000_000, "depth": 12}, 40.0, 2) is None
 
 
+def test_tower_of_hanoi_edges_and_abort():
+    entry = SOLVERS["tower_of_hanoi"]
+
+    # Illegal stack (larger disk 3 resting on smaller disk 1) -> failed
+    res_bad = run_solver_sync(entry, {"pegs": [[1, 3, 2], [], []]}, {})
+    assert res_bad["steps"][-1]["type"] == "failed"
+
+    # Already solved on target peg -> immediate solution (0 moves)
+    res_done = run_solver_sync(entry, {"pegs": [[], [], [3, 2, 1]]}, {"target_peg": "Last Peg"})
+    assert res_done["steps"][-1]["type"] == "solution"
+    assert res_done["steps"][-1]["stats"]["moves"] == 0
+
+    # Optimal 3-peg 4-disk move count = 2^4 - 1 = 15
+    res_opt = run_solver_sync(entry, {"pegs": [[4, 3, 2, 1], [], []]}, {"target_peg": "Last Peg"})
+    assert res_opt["steps"][-1]["type"] == "solution"
+    assert len(res_opt["steps"]) - 1 == 15
+
+    # Cooperative abort stops cleanly
+    steps = list(entry.solve({"pegs": [[5, 4, 3, 2, 1], [], []]}, {}, lambda: True))
+    assert len(steps) == 1 and steps[0]["type"] == "start"
+
+
+def test_numberlink_category_and_pipe_paths():
+    entry = SOLVERS["flow"]
+    assert entry.meta["category"] == "State"
+    assert entry.meta["grid_meta"].get("cell_shape") == "pipe"
+    preset = entry.meta["presets"]["5x5"]
+    res = run_solver_sync(entry, preset, {"mode": "numberlink"})
+    final = res["steps"][-1]
+    assert final["type"] == "solution"
+    assert isinstance(final["state"].get("paths"), dict)
+    assert isinstance(final["state"].get("endpoints"), dict)
+    assert len(final["state"]["paths"]) == 4
+
+
+
 
 

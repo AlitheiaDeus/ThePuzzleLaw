@@ -1,14 +1,4 @@
-const ZONE_COLORS = [
-  "rgba(0, 245, 212, 0.22)",
-  "rgba(255, 0, 127, 0.22)",
-  "rgba(255, 230, 0, 0.22)",
-  "rgba(185, 167, 227, 0.28)",
-  "rgba(250, 130, 49, 0.24)",
-  "rgba(1, 202, 107, 0.22)",
-  "rgba(105, 230, 208, 0.22)",
-  "rgba(231, 108, 143, 0.25)",
-  "rgba(56, 103, 214, 0.26)",
-];
+import { resolveColor, zoneTint } from "/renderers/palette.js";
 
 const BLOCK_TOKEN_BRUSHES = [
   { token: "o", label: "Erase", kind: "erase" },
@@ -585,7 +575,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
           dot.style.width = "10px";
           dot.style.height = "10px";
           dot.style.borderRadius = "50%";
-          dot.style.background = colors[String(v)];
+          dot.style.background = resolveColor(colors[String(v)]);
           dot.style.border = "1px solid var(--border)";
           dot.style.display = "inline-block";
           btn.appendChild(dot);
@@ -599,7 +589,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
       } else {
         const sw = document.createElement("button");
         sw.className = "palette-swatch" + (activeBrush === v ? " selected" : "");
-        sw.style.background = colors[String(v)] || "#555";
+        sw.style.background = resolveColor(colors[String(v)]) || "#555";
         sw.title = `Value ${v}`;
         sw.addEventListener("click", () => {
           activeBrush = v;
@@ -735,6 +725,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
     });
   }
 
+  const cellShape = gm.cell_shape || "square";
   const boxW = renderState.box_w || gm.box_w || 0;
   const boxH = renderState.box_h || gm.box_h || 0;
   const zones = renderState.zones || null;
@@ -745,6 +736,9 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
       const val = board[r][c];
       const cell = document.createElement("div");
       cell.className = "grid-cell";
+      if (cellShape === "peg") cell.classList.add("shape-peg");
+      else if (cellShape === "circle" && val !== (gm.empty_val ?? 0)) cell.classList.add("shape-circle");
+      else if (cellShape === "pipe") cell.classList.add("shape-pipe");
       cell.style.width = `${cellSize}px`;
       cell.style.height = `${cellSize}px`;
       cell.style.fontSize = `${Math.max(12, Math.floor(cellSize * 0.42))}px`;
@@ -759,22 +753,42 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
         cell.classList.add("box-bottom");
       }
 
-      // Color styling
-      if (zones && zones[r] && zones[r][c] !== undefined) {
-        cell.style.background = ZONE_COLORS[zones[r][c] % ZONE_COLORS.length];
+      // Color & shape styling
+      if (cellShape === "peg") {
+        if (val === (gm.empty_val ?? 0)) {
+          cell.classList.add("peg-void");
+          if (canEdit) {
+            cell.style.border = "1px dashed var(--grid-line-faint)";
+          }
+        } else if (val === 1) {
+          const hole = document.createElement("div");
+          hole.className = "peg-hole";
+          cell.appendChild(hole);
+        } else {
+          const peg = document.createElement("div");
+          peg.className = "peg-piece";
+          peg.style.background = resolveColor(colors[String(val)] || "yellow");
+          cell.appendChild(peg);
+        }
+      } else if (cellShape === "pipe") {
+        // Pipes & endpoint nodes are drawn cleanly on the SVG overlay below.
+      } else if (zones && zones[r] && zones[r][c] !== undefined) {
+        cell.style.background = zoneTint(zones[r][c], 22);
       } else if (gm.empty_is_void && val === (gm.empty_val ?? 0)) {
         cell.style.background = "transparent";
         cell.style.borderStyle = "dashed";
         cell.style.opacity = canEdit ? "0.35" : "0.12";
       } else if (colors[String(val)]) {
-        cell.style.background = colors[String(val)];
+        cell.style.background = resolveColor(colors[String(val)]);
         if (val !== 0 && mode !== "binary" && mode !== "cycle" && !(gm.empty_is_void && val === 1)) {
-          cell.style.color = "#111";
+          cell.style.color = "var(--pal-ink-dark)";
         }
       }
 
-      // Token mode styling (Block Escape)
-      if (mode === "token") {
+      // Token mode styling (Block Escape fallback)
+      if (cellShape === "peg" || cellShape === "pipe") {
+        // Visuals handled by peg DOM elements or pipe SVG overlay
+      } else if (mode === "token") {
         if (val === "#") {
           cell.style.background = "#474d56";
           cell.textContent = "▓";
@@ -989,12 +1003,13 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
     }
   }
 
-  // Optional SVG overlay for Maze Edge Walls + Path / Quarter-Arc curves
+  // Optional SVG overlay for Maze Edge Walls + Path / Quarter-Arc curves + Numberlink Pipes
   const hasEdgeWalls = Array.isArray(renderState.h_walls) && Array.isArray(renderState.v_walls);
   const hasSvgPath = Array.isArray(highlights.path_svg) && highlights.path_svg.length > 0;
   const hasPath = Array.isArray(highlights.path) && highlights.path.length > 1;
+  const isPipeMode = cellShape === "pipe";
 
-  if (hasEdgeWalls || hasSvgPath || hasPath) {
+  if (hasEdgeWalls || hasSvgPath || hasPath || isPipeMode) {
     const totalW = cols * cellSize + (cols - 1) * 3 + 20;
     const totalH = rows * cellSize + (rows - 1) * 3 + 20;
     const ns = "http://www.w3.org/2000/svg";
@@ -1007,6 +1022,74 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
 
     const gx = (u) => 10 + u * (cellSize + 3) - 1.5;
     const gy = (u) => 10 + u * (cellSize + 3) - 1.5;
+
+    // 0. Numberlink / Flow Pipe layer (lines instead of solid tile fills)
+    if (isPipeMode) {
+      const pipeW = Math.max(6, Math.round(cellSize * 0.24));
+      const nodeR = Math.max(10, Math.round(cellSize * 0.34));
+      const pathsObj = renderState.paths && typeof renderState.paths === "object" ? renderState.paths : null;
+      const endpointsObj = renderState.endpoints && typeof renderState.endpoints === "object" ? renderState.endpoints : null;
+
+      if (pathsObj) {
+        for (const [colKey, ptsArr] of Object.entries(pathsObj)) {
+          if (!Array.isArray(ptsArr) || ptsArr.length < 2) continue;
+          const strokeCol = resolveColor(colors[String(colKey)] || Number(colKey));
+          const pts = ptsArr.map(([pr, pc]) => `${gx(pc + 0.5)},${gy(pr + 0.5)}`).join(" ");
+          const poly = document.createElementNS(ns, "polyline");
+          poly.setAttribute("points", pts);
+          poly.setAttribute("fill", "none");
+          poly.setAttribute("stroke", strokeCol);
+          poly.setAttribute("stroke-width", String(pipeW));
+          poly.setAttribute("stroke-linecap", "round");
+          poly.setAttribute("stroke-linejoin", "round");
+          poly.style.pointerEvents = "none";
+          svg.appendChild(poly);
+        }
+      }
+
+      const drawNode = (r, c, colVal) => {
+        const cx = gx(c + 0.5);
+        const cy = gy(r + 0.5);
+        const fillCol = resolveColor(colors[String(colVal)] || Number(colVal));
+        const circ = document.createElementNS(ns, "circle");
+        circ.setAttribute("cx", String(cx));
+        circ.setAttribute("cy", String(cy));
+        circ.setAttribute("r", String(nodeR));
+        circ.setAttribute("fill", fillCol);
+        circ.setAttribute("stroke", "var(--be-tile-edge, rgba(0,0,0,0.65))");
+        circ.setAttribute("stroke-width", "2");
+        circ.style.pointerEvents = "none";
+        svg.appendChild(circ);
+
+        const txt = document.createElementNS(ns, "text");
+        txt.setAttribute("x", String(cx));
+        txt.setAttribute("y", String(cy + 1));
+        txt.setAttribute("text-anchor", "middle");
+        txt.setAttribute("dominant-baseline", "central");
+        txt.setAttribute("fill", "var(--pal-ink-dark)");
+        txt.setAttribute("font-size", String(Math.max(10, Math.round(cellSize * 0.32))));
+        txt.setAttribute("font-weight", "800");
+        txt.textContent = String(colVal);
+        txt.style.pointerEvents = "none";
+        svg.appendChild(txt);
+      };
+
+      if (endpointsObj) {
+        for (const [colKey, ptsArr] of Object.entries(endpointsObj)) {
+          if (!Array.isArray(ptsArr)) continue;
+          for (const [er, ec] of ptsArr) {
+            drawNode(er, ec, colKey);
+          }
+        }
+      } else {
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const v = board[r][c];
+            if (v > 0) drawNode(r, c, v);
+          }
+        }
+      }
+    }
 
     // 1. Edge Walls layer (Maze Navigator)
     if (hasEdgeWalls) {

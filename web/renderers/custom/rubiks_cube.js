@@ -1,10 +1,12 @@
+import { resolveColor } from "/renderers/palette.js";
+
 const COLORS = [
-  { code: "W", name: "White", hex: "#F5F6FA", text: "#111" },
-  { code: "Y", name: "Yellow", hex: "#FFE600", text: "#111" },
-  { code: "G", name: "Green", hex: "#01CA6B", text: "#111" },
-  { code: "B", name: "Blue", hex: "#2E86DE", text: "#fff" },
-  { code: "O", name: "Orange", hex: "#FA8231", text: "#111" },
-  { code: "R", name: "Red", hex: "#FF3F34", text: "#fff" },
+  { code: "W", name: "White", hex: resolveColor("white"), text: "var(--pal-ink-dark)" },
+  { code: "Y", name: "Yellow", hex: resolveColor("yellow"), text: "var(--pal-ink-dark)" },
+  { code: "G", name: "Green", hex: resolveColor("green"), text: "var(--pal-ink-dark)" },
+  { code: "B", name: "Blue", hex: resolveColor("blue"), text: "var(--pal-ink-light)" },
+  { code: "O", name: "Orange", hex: resolveColor("orange"), text: "var(--pal-ink-dark)" },
+  { code: "R", name: "Red", hex: resolveColor("red"), text: "var(--pal-ink-light)" },
 ];
 
 const COLOR_MAP = Object.fromEntries(COLORS.map((c) => [c.code, c]));

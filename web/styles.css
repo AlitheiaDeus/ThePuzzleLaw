@@ -70,6 +70,26 @@
   --be-tile-edge: rgba(234, 230, 223, 0.72);
   --cube-chassis: #131B18;
   --cube-chassis-border: #556B62;
+
+  /* Shared Theme Palette — Chalk (dusty chalk pastels) */
+  --pal-red: #E86F7A;
+  --pal-orange: #EEA066;
+  --pal-yellow: #EED974;
+  --pal-lime: #B7E86E;
+  --pal-green: #5ED48D;
+  --pal-teal: #52CEB8;
+  --pal-cyan: #5CE4D8;
+  --pal-blue: #6AA7E8;
+  --pal-indigo: #8890E8;
+  --pal-purple: #B88AE8;
+  --pal-pink: #E87EB5;
+  --pal-brown: #A98267;
+  --pal-white: #EAE6DF;
+  --pal-gray: #8A9A93;
+  --pal-empty: #1E2D27;
+  --pal-wall: #1a2420;
+  --pal-ink-dark: #0F1412;
+  --pal-ink-light: #EAE6DF;
 }
 
 /* ============================================================================
@@ -120,6 +140,26 @@
   --be-tile-edge: rgba(33, 12, 45, 0.78);
   --cube-chassis: #210C2D;
   --cube-chassis-border: #8A5890;
+
+  /* Shared Theme Palette — Midnight Plum (rich berry & jewel tones) */
+  --pal-red: #DF4B60;
+  --pal-orange: #E57A44;
+  --pal-yellow: #F2C957;
+  --pal-lime: #8EE058;
+  --pal-green: #1CD47C;
+  --pal-teal: #34D4BA;
+  --pal-cyan: #69E6D0;
+  --pal-blue: #5B8BE8;
+  --pal-indigo: #7F6BE8;
+  --pal-purple: #B987E8;
+  --pal-pink: #E76C9C;
+  --pal-brown: #B35A42;
+  --pal-white: #E8DFF5;
+  --pal-gray: #8C7CA8;
+  --pal-empty: #2A1238;
+  --pal-wall: #461310;
+  --pal-ink-dark: #180822;
+  --pal-ink-light: #F4EEFF;
 }
 
 /* ============================================================================
@@ -168,6 +208,26 @@
   --be-tile-edge: rgba(20, 30, 42, 0.85);
   --cube-chassis: #34506C;
   --cube-chassis-border: #C09970;
+
+  /* Shared Theme Palette — Electric Slate (cool mineral tones) */
+  --pal-red: #D65A6A;
+  --pal-orange: #D98C54;
+  --pal-yellow: #E0C862;
+  --pal-lime: #98DF38;
+  --pal-green: #45C87E;
+  --pal-teal: #2BB6BF;
+  --pal-cyan: #5CD4E0;
+  --pal-blue: #5E92E0;
+  --pal-indigo: #7A72E6;
+  --pal-purple: #B572D8;
+  --pal-pink: #D86A9C;
+  --pal-brown: #A87A5C;
+  --pal-white: #E4EAE8;
+  --pal-gray: #95A6B5;
+  --pal-empty: #355270;
+  --pal-wall: #49302B;
+  --pal-ink-dark: #141E2A;
+  --pal-ink-light: #EEF2F0;
 }
 
 /* ============================================================================
@@ -208,6 +268,26 @@
   --be-tile-edge: #050404;
   --cube-chassis: #120E0D;
   --cube-chassis-border: #3a281e;
+
+  /* Shared Theme Palette — ChromaForge (forged metal & ember tones) */
+  --pal-red: #E04838;
+  --pal-orange: #EA7224;
+  --pal-yellow: #F5CE52;
+  --pal-lime: #9AD444;
+  --pal-green: #44B86E;
+  --pal-teal: #3AB0A2;
+  --pal-cyan: #54C4D4;
+  --pal-blue: #4E86D4;
+  --pal-indigo: #766CD4;
+  --pal-purple: #A868CC;
+  --pal-pink: #DC5C8C;
+  --pal-brown: #9E6846;
+  --pal-white: #EFE7DC;
+  --pal-gray: #8C7D72;
+  --pal-empty: #1C1513;
+  --pal-wall: #18110d;
+  --pal-ink-dark: #0D0908;
+  --pal-ink-light: #F7F0E6;
 }
 
 /* ============================================================================
@@ -249,6 +329,26 @@
   --be-tile-edge: #180C1E;
   --cube-chassis: #22112B;
   --cube-chassis-border: #6E4A7E;
+
+  /* Shared Theme Palette — Ramapillar (soft candy pastels) */
+  --pal-red: #F27990;
+  --pal-orange: #F7A876;
+  --pal-yellow: #F9E086;
+  --pal-lime: #BBE884;
+  --pal-green: #7CE0A6;
+  --pal-teal: #74DACB;
+  --pal-cyan: #8BE2F4;
+  --pal-blue: #8EB8F6;
+  --pal-indigo: #A69BF6;
+  --pal-purple: #D2A4F6;
+  --pal-pink: #F6A2C4;
+  --pal-brown: #C89684;
+  --pal-white: #FDECE9;
+  --pal-gray: #B89CC8;
+  --pal-empty: #291536;
+  --pal-wall: #1f1028;
+  --pal-ink-dark: #180C1E;
+  --pal-ink-light: #FFF4F2;
 }
 
 * {
@@ -623,7 +723,9 @@ textarea:focus {
 .cube-sticker::before,
 .tube-slot:not(.empty)::before,
 .palette-swatch::before,
-.freq-bar::before {
+.freq-bar::before,
+.peg-piece::before,
+.hanoi-disk::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -1491,4 +1593,184 @@ textarea:focus {
 
 .hidden {
   display: none !important;
+}
+
+/* Sidebar Mini Layout Type Badge */
+.solver-badge {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--bg-main) 65%, transparent);
+  flex-shrink: 0;
+  opacity: 0.82;
+}
+
+.solver-item.active .solver-badge {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+  opacity: 1;
+}
+
+/* Grid Cell Shapes: Peg Solitaire & Circular Tokens */
+.grid-cell.shape-peg {
+  background: transparent !important;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.grid-cell.shape-peg::before {
+  display: none;
+}
+
+.grid-cell.shape-peg.peg-void {
+  opacity: 0.25;
+}
+
+.peg-hole {
+  width: 46%;
+  height: 46%;
+  border-radius: 50%;
+  background: var(--pal-empty);
+  border: 2px solid var(--border);
+  box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+}
+
+.peg-piece {
+  position: relative;
+  width: 72%;
+  height: 72%;
+  border-radius: 50%;
+  border: 2px solid var(--be-tile-edge, rgba(0, 0, 0, 0.55));
+  box-shadow: 0 3px 7px rgba(0, 0, 0, 0.45), inset 0 2px 3px rgba(255, 255, 255, 0.28);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.grid-cell.shape-circle {
+  border-radius: 50%;
+}
+
+/* Grid Cell Shape: Numberlink / Flow Pipes */
+.board-frame.has-pipe-overlay {
+  position: relative;
+}
+
+.grid-pipe-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.grid-cell.shape-pipe {
+  background: var(--pal-empty);
+}
+
+.grid-cell.shape-pipe::before {
+  display: none;
+}
+
+/* Stack Renderer — Hanoi Pegs & Disks */
+.hanoi-rack {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 20px;
+  padding: 20px 24px 16px;
+}
+
+.hanoi-peg-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  padding: 8px 10px 6px;
+  border-radius: var(--radius-md);
+  border: 2px solid transparent;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.hanoi-peg-wrap:hover {
+  background: color-mix(in srgb, var(--bg-surface) 45%, transparent);
+}
+
+.hanoi-peg-wrap.selected {
+  border-color: var(--accent-secondary);
+  background: color-mix(in srgb, var(--accent-secondary) 12%, transparent);
+}
+
+.hanoi-peg-wrap.src {
+  border-color: var(--accent-hot);
+  background: color-mix(in srgb, var(--accent-hot) 10%, transparent);
+}
+
+.hanoi-peg-wrap.dst {
+  border-color: var(--accent-primary);
+  background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
+}
+
+.hanoi-peg-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: flex-start;
+  padding-bottom: 10px;
+}
+
+.hanoi-rod {
+  position: absolute;
+  bottom: 10px;
+  top: 6px;
+  width: 8px;
+  border-radius: 4px 4px 0 0;
+  background: var(--border);
+  box-shadow: inset 1px 0 2px rgba(255, 255, 255, 0.2);
+  z-index: 0;
+}
+
+.hanoi-base {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--border);
+  box-shadow: var(--cell-shadow);
+  z-index: 1;
+}
+
+.hanoi-disk {
+  position: relative;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--be-tile-edge, rgba(0, 0, 0, 0.65));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--pal-ink-dark);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4);
+  z-index: 2;
+  margin-bottom: 2px;
+  overflow: hidden;
+}
+
+.hanoi-peg-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  letter-spacing: 0.4px;
 }

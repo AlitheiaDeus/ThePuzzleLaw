@@ -120,7 +120,7 @@
       "wardley": "product"
     },
     {
-      "column": "todo",
+      "column": "completed",
       "cynefin": "complicated",
       "dependencies": [],
       "id": "TKT-04",

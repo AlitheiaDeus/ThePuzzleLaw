@@ -1,37 +1,7 @@
-const TUBE_COLORS = [
-  "#FA8231",
-  "#00F5D4",
-  "#FF007F",
-  "#FFE600",
-  "#01CA6B",
-  "#B9A7E3",
-  "#E76C8F",
-  "#3867D6",
-  "#FF4D4D",
-  "#45AAF2",
-  "#A3CB38",
-  "#FDA7DF",
-  "#20BF6B",
-  "#F7B731",
-  "#8854D0",
-  "#D1D8E0",
-];
+import { PALETTE_ORDER, INITIAL_HINT_MAP, resolveColor } from "/renderers/palette.js";
 
-const COLOR_INITIAL_HINTS = {
-  r: "#FF4D4D",
-  o: "#FA8231",
-  y: "#FFE600",
-  g: "#01CA6B",
-  c: "#00F5D4",
-  b: "#3867D6",
-  p: "#B9A7E3",
-  m: "#FF007F",
-  w: "#EAE6DF",
-  k: "#747D8C",
-  l: "#A3CB38",
-  t: "#20BF6B",
-  v: "#8854D0",
-};
+const TUBE_COLORS = PALETTE_ORDER;
+const COLOR_INITIAL_HINTS = INITIAL_HINT_MAP;
 
 const ERASER_TOKEN = "__ERASER__";
 const MAX_TUBES = 24;
@@ -67,7 +37,9 @@ function hslFallback(idx) {
 }
 
 function contrastTextColor(bg) {
-  if (!bg || !bg.startsWith("#") || bg.length !== 7) return "#111";
+  if (!bg) return "var(--pal-ink-dark)";
+  if (bg.startsWith("var(")) return "var(--pal-ink-dark)";
+  if (!bg.startsWith("#") || bg.length !== 7) return "var(--pal-ink-dark)";
   const r = parseInt(bg.slice(1, 3), 16);
   const g = parseInt(bg.slice(3, 5), 16);
   const b = parseInt(bg.slice(5, 7), 16);
@@ -332,7 +304,7 @@ function collectBoardTokens(tubes) {
   return ordered;
 }
 
-export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed) {
+function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed) {
   stage.innerHTML = "";
   const tubes = Array.isArray(renderState?.tubes) ? renderState.tubes : [];
   const caps = Array.isArray(renderState?.capacities)
@@ -816,4 +788,188 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       rack.focus({ preventScroll: true });
     }
   }
+}
+
+// ============================================================================
+// Hanoi Mode (variable-width disks stacked on pegs)
+// ============================================================================
+
+let hanoiSelectedPeg = null;
+
+function hanoiPegName(idx) {
+  return idx < 26 ? String.fromCharCode(65 + idx) : String(idx + 1);
+}
+
+function renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed) {
+  stage.innerHTML = "";
+  const sm = solver.stack_meta || {};
+  const minPegs = sm.min_pegs ?? 3;
+  const maxPegs = sm.max_pegs ?? 5;
+  const minDisks = sm.min_disks ?? 2;
+  const maxDisks = sm.max_disks ?? 8;
+
+  const pegs = Array.isArray(renderState?.pegs) ? renderState.pegs : [[4, 3, 2, 1], [], []];
+  const allDisks = pegs.flat().filter((d) => typeof d === "number");
+  const numDisks = Math.max(1, allDisks.length > 0 ? Math.max(...allDisks) : 4);
+  const numPegs = pegs.length;
+
+  if (!editable) hanoiSelectedPeg = null;
+  if (hanoiSelectedPeg !== null && hanoiSelectedPeg >= numPegs) {
+    hanoiSelectedPeg = null;
+  }
+
+  if (typeof setSolveAllowed === "function") {
+    setSolveAllowed(true, "");
+  }
+
+  if (editable) {
+    const bar = document.createElement("div");
+    bar.className = "grid-toolbar";
+    bar.style.flexWrap = "wrap";
+
+    const makeStepper = (labelText, curVal, minV, maxV, onChange) => {
+      const wrap = document.createElement("div");
+      wrap.style.display = "inline-flex";
+      wrap.style.alignItems = "center";
+      wrap.style.gap = "4px";
+      const lbl = document.createElement("span");
+      lbl.textContent = `${labelText}: ${curVal}`;
+      lbl.style.fontSize = "12px";
+      lbl.style.color = "var(--text-muted)";
+      const btnDec = document.createElement("button");
+      btnDec.className = "btn";
+      btnDec.textContent = "−";
+      btnDec.style.padding = "2px 7px";
+      btnDec.disabled = curVal <= minV;
+      btnDec.addEventListener("click", () => onChange(Math.max(minV, curVal - 1)));
+      const btnInc = document.createElement("button");
+      btnInc.className = "btn";
+      btnInc.textContent = "+";
+      btnInc.style.padding = "2px 7px";
+      btnInc.disabled = curVal >= maxV;
+      btnInc.addEventListener("click", () => onChange(Math.min(maxV, curVal + 1)));
+      wrap.append(lbl, btnDec, btnInc);
+      return wrap;
+    };
+
+    const rebuildStandard = (nDisks, nPegs) => {
+      const next = JSON.parse(JSON.stringify(renderState));
+      const newPegs = Array.from({ length: nPegs }, () => []);
+      for (let d = nDisks; d >= 1; d--) newPegs[0].push(d);
+      next.pegs = newPegs;
+      hanoiSelectedPeg = null;
+      onEdit(next);
+    };
+
+    bar.appendChild(makeStepper("Disks", numDisks, minDisks, maxDisks, (nd) => rebuildStandard(nd, numPegs)));
+    bar.appendChild(makeStepper("Pegs", numPegs, minPegs, maxPegs, (np) => rebuildStandard(numDisks, np)));
+
+    const btnReset = document.createElement("button");
+    btnReset.className = "btn";
+    btnReset.textContent = "Stack All on Peg A";
+    btnReset.addEventListener("click", () => rebuildStandard(numDisks, numPegs));
+    bar.appendChild(btnReset);
+
+    const hint = document.createElement("span");
+    hint.style.fontSize = "11px";
+    hint.style.color = "var(--text-muted)";
+    hint.textContent =
+      hanoiSelectedPeg !== null
+        ? `Selected Peg ${hanoiPegName(hanoiSelectedPeg)} — click a destination peg to move its top disk`
+        : "Click a peg, then another peg to arrange a custom starting state";
+    bar.appendChild(hint);
+
+    stage.appendChild(bar);
+  }
+
+  const rack = document.createElement("div");
+  rack.className = "board-frame hanoi-rack";
+
+  const maxDiskW = Math.min(180, Math.max(110, Math.floor(540 / Math.max(3, numPegs))));
+  const minDiskW = Math.max(42, Math.floor(maxDiskW * 0.34));
+  const stageH = Math.max(140, numDisks * 28 + 26);
+
+  pegs.forEach((peg, pIdx) => {
+    const wrap = document.createElement("div");
+    wrap.className = "hanoi-peg-wrap";
+    if (hanoiSelectedPeg === pIdx) wrap.classList.add("selected");
+    if (highlights?.src === pIdx) wrap.classList.add("src");
+    if (highlights?.dst === pIdx) wrap.classList.add("dst");
+
+    const pegStage = document.createElement("div");
+    pegStage.className = "hanoi-peg-stage";
+    pegStage.style.width = `${maxDiskW + 12}px`;
+    pegStage.style.height = `${stageH}px`;
+
+    const rod = document.createElement("div");
+    rod.className = "hanoi-rod";
+    const base = document.createElement("div");
+    base.className = "hanoi-base";
+    pegStage.append(rod, base);
+
+    for (const d of peg) {
+      const disk = document.createElement("div");
+      disk.className = "hanoi-disk";
+      const ratio = numDisks <= 1 ? 1 : (d - 1) / (numDisks - 1);
+      const w = Math.round(minDiskW + ratio * (maxDiskW - minDiskW));
+      disk.style.width = `${w}px`;
+      disk.style.background = resolveColor((d - 1) % PALETTE_ORDER.length);
+      disk.textContent = String(d);
+      pegStage.appendChild(disk);
+    }
+
+    const lbl = document.createElement("div");
+    lbl.className = "hanoi-peg-label";
+    lbl.textContent = `Peg ${hanoiPegName(pIdx)}`;
+
+    wrap.append(pegStage, lbl);
+
+    if (editable) {
+      wrap.addEventListener("click", () => {
+        if (hanoiSelectedPeg === null) {
+          if (peg.length === 0) return;
+          hanoiSelectedPeg = pIdx;
+          renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+          return;
+        }
+        if (hanoiSelectedPeg === pIdx) {
+          hanoiSelectedPeg = null;
+          renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+          return;
+        }
+        const srcPeg = pegs[hanoiSelectedPeg];
+        const dstPeg = pegs[pIdx];
+        if (!srcPeg || srcPeg.length === 0) {
+          hanoiSelectedPeg = null;
+          renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+          return;
+        }
+        const movingDisk = srcPeg[srcPeg.length - 1];
+        const topDst = dstPeg.length > 0 ? dstPeg[dstPeg.length - 1] : Infinity;
+        if (movingDisk < topDst) {
+          const next = JSON.parse(JSON.stringify(renderState));
+          const popped = next.pegs[hanoiSelectedPeg].pop();
+          next.pegs[pIdx].push(popped);
+          hanoiSelectedPeg = null;
+          onEdit(next);
+        } else {
+          // Switch selection to clicked peg if it has a disk
+          hanoiSelectedPeg = dstPeg.length > 0 ? pIdx : null;
+          renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+        }
+      });
+    }
+
+    rack.appendChild(wrap);
+  });
+
+  stage.appendChild(rack);
+}
+
+export function renderStack(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed) {
+  const style = solver.stack_meta?.style || "tube";
+  if (style === "hanoi") {
+    return renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+  }
+  return render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
 }

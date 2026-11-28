@@ -15,7 +15,7 @@ META: Dict[str, Any] = {
         "min_val": 0,
         "max_val": 1,
         "labels": {"0": "", "1": "■"},
-        "colors": {"0": "#232629", "1": "#00F5D4"},
+        "colors": {"0": "empty", "1": "cyan"},
         "editable": True,
         "resizable": True,
         "min_dim": 2,

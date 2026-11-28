@@ -1,12 +1,13 @@
 import { renderGrid } from "/renderers/grid.js";
+import { resolveColor } from "/renderers/palette.js";
 
 const BRUSHES = [
-  { val: 0, label: "Empty", color: "#232629" },
-  { val: 1, label: "Wall (█)", color: "#621D19" },
-  { val: 2, label: "Start (S)", color: "#01CA6B" },
-  { val: 3, label: "Goal (G)", color: "#FFE600" },
-  { val: 4, label: "2× Mud", color: "#4E4326" },
-  { val: 5, label: "4× Swamp", color: "#61324A" },
+  { val: 0, label: "Empty", color: resolveColor("empty") },
+  { val: 1, label: "Wall (█)", color: resolveColor("wall") },
+  { val: 2, label: "Start (S)", color: resolveColor("green") },
+  { val: 3, label: "Goal (G)", color: resolveColor("yellow") },
+  { val: 4, label: "2× Mud", color: resolveColor("brown") },
+  { val: 5, label: "4× Swamp", color: resolveColor("purple") },
 ];
 
 const HEX_EVEN_DIRS = [

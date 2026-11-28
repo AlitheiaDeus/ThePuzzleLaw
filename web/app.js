@@ -1,5 +1,6 @@
 import { renderGrid } from "/renderers/grid.js";
 import { renderText } from "/renderers/text.js";
+import { renderStack } from "/renderers/stack.js";
 
 const state = {
   solvers: [],
@@ -322,6 +323,8 @@ async function renderStage() {
 
   if (solver.renderer === "text") {
     renderText(els.stage, solver, renderState, editable, onEdit);
+  } else if (solver.renderer === "stack") {
+    renderStack(els.stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
   } else if (solver.renderer === "custom" && solver.custom_view) {
     let mod = state.customRendererCache.get(solver.custom_view);
     if (!mod) {
@@ -356,7 +359,12 @@ function renderSidebar(filterText = "") {
     for (const s of items) {
       const btn = document.createElement("button");
       btn.className = "solver-item" + (state.activeSolver?.slug === s.slug ? " active" : "");
-      btn.textContent = s.name;
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = s.name;
+      const badge = document.createElement("span");
+      badge.className = "solver-badge";
+      badge.textContent = (s.renderer || "grid").toUpperCase();
+      btn.append(nameSpan, badge);
       btn.addEventListener("click", () => selectSolver(s.slug));
       els.solverList.appendChild(btn);
     }

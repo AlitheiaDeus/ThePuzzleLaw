@@ -6,14 +6,14 @@ from collections import deque
 from typing import Any, Callable, Dict, Generator, List, Optional, Tuple
 
 COLOR_PALETTE = {
-    "0": "#FA8231",
-    "1": "#FF4757",
-    "2": "#2ED573",
-    "3": "#FED330",
-    "4": "#3867D6",
-    "5": "#8854D0",
-    "6": "#FF3385",
-    "7": "#00D2D3",
+    "0": "orange",
+    "1": "red",
+    "2": "green",
+    "3": "yellow",
+    "4": "blue",
+    "5": "purple",
+    "6": "pink",
+    "7": "cyan",
 }
 COLOR_NAMES = ["Orange", "Red", "Green", "Yellow", "Blue", "Purple", "Magenta", "Cyan"]
 

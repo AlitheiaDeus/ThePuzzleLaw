@@ -1,14 +1,6 @@
-const PALISADE_ZONE_COLORS = [
-  "rgba(0, 245, 212, 0.16)",
-  "rgba(255, 0, 127, 0.16)",
-  "rgba(255, 230, 0, 0.16)",
-  "rgba(185, 167, 227, 0.22)",
-  "rgba(250, 130, 49, 0.18)",
-  "rgba(1, 202, 107, 0.16)",
-  "rgba(105, 230, 208, 0.16)",
-  "rgba(231, 108, 143, 0.18)",
-  "rgba(56, 103, 214, 0.20)",
-];
+import { zoneTint } from "/renderers/palette.js";
+
+const PALISADE_ZONE_COLORS = Array.from({ length: 12 }, (_, i) => zoneTint(i, 18));
 
 function validDivisors(total) {
   const out = [];

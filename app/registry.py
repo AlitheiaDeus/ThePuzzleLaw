@@ -54,6 +54,7 @@ def discover_solvers(solvers_dir: Path = SOLVERS_DIR) -> Dict[str, SolverEntry]:
             "custom_view": meta.get("custom_view"),
             "description": meta.get("description", ""),
             "grid_meta": meta.get("grid_meta", {}),
+            "stack_meta": meta.get("stack_meta", {}),
             "presets": meta.get("presets", {}),
             "params": meta.get("params", []),
         }

@@ -16,6 +16,7 @@ META: Dict[str, Any] = {
     ),
     "grid_meta": {
         "mode": "palette",
+        "cell_shape": "peg",
         "min_val": 0,
         "max_val": 2,
         "empty_val": 0,
@@ -25,7 +26,7 @@ META: Dict[str, Any] = {
         "empty_is_void": True,
         "labels": {"0": "", "1": "○", "2": "●"},
         "brush_labels": {"1": "○ Hole", "2": "● Peg"},
-        "colors": {"0": "transparent", "1": "#25292E", "2": "#E9C46A"},
+        "colors": {"0": "transparent", "1": "empty", "2": "yellow"},
         "editable": True,
         "resizable": True,
         "min_dim": 2,

@@ -29,20 +29,20 @@ TETROMINOES: Dict[str, List[Tuple[int, int]]] = {
 
 PIECE_ORDER = ["F", "I", "L", "P", "N", "T", "U", "V", "W", "X", "Y", "Z", "O", "S"]
 PIECE_COLORS = [
-    "#00F5D4",
-    "#FF007F",
-    "#FFE600",
-    "#01CA6B",
-    "#FA8231",
-    "#B9A7E3",
-    "#45AAF2",
-    "#FF4D4D",
-    "#A3CB38",
-    "#FDA7DF",
-    "#F7B731",
-    "#8854D0",
-    "#20BF6B",
-    "#E76C8F",
+    "cyan",
+    "pink",
+    "yellow",
+    "green",
+    "orange",
+    "purple",
+    "blue",
+    "red",
+    "lime",
+    "teal",
+    "indigo",
+    "brown",
+    "white",
+    "gray",
 ]
 
 
@@ -70,8 +70,8 @@ META: Dict[str, Any] = {
             **{str(i + 1): name for i, name in enumerate(PIECE_ORDER)},
         },
         "colors": {
-            "-1": "#111315",
-            "0": "#232629",
+            "-1": "wall",
+            "0": "empty",
             **{str(i + 1): PIECE_COLORS[i] for i in range(len(PIECE_ORDER))},
         },
         "editable": True,

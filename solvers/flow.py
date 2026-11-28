@@ -8,23 +8,24 @@ from collections import deque
 from typing import Any, Callable, Dict, Generator, List, Optional, Tuple
 
 FLOW_COLORS = {
-    "0": "#232629",
-    "1": "#FF4757",
-    "2": "#00F5D4",
-    "3": "#FFE600",
-    "4": "#3867D6",
-    "5": "#B7016B",
-    "6": "#01CA6B",
+    "0": "empty",
+    "1": "red",
+    "2": "cyan",
+    "3": "yellow",
+    "4": "blue",
+    "5": "pink",
+    "6": "green",
 }
 
 META: Dict[str, Any] = {
     "slug": "flow",
     "name": "Numberlink",
-    "category": "Path",
+    "category": "State",
     "renderer": "grid",
     "description": "Solves Numberlink (multi-pair color routing) and Checkpoint Saturation Flow.",
     "grid_meta": {
         "mode": "palette",
+        "cell_shape": "pipe",
         "min_val": 0,
         "max_val": 6,
         "colors": FLOW_COLORS,
@@ -204,7 +205,7 @@ def _solve_numberlink(
     if not colors:
         return None
     if route(0, endpoints[colors[0]][0]):
-        return grid, trail
+        return grid, trail, endpoints
     return None
 
 
@@ -239,8 +240,6 @@ def solve(
             return
         replay = [list(r) for r in board]
         for idx, (r, c) in enumerate(path, 1):
-            if replay[r][c] == 0:
-                replay[r][c] = 2
             is_last = idx == len(path)
             yield {
                 "type": "solution" if is_last else "explore",
@@ -264,14 +263,35 @@ def solve(
         }
         return
 
-    solved_grid, trail = res
+    solved_grid, trail, endpoints = res
+    ep_payload = {str(k): [[r, c] for r, c in pts] for k, pts in endpoints.items()}
+    total_per_col: Dict[int, int] = {}
+    for _, _, col in trail:
+        total_per_col[col] = total_per_col.get(col, 0) + 1
+
+    cur_paths: Dict[int, List[List[int]]] = {col: [list(pts[0])] for col, pts in endpoints.items()}
+    # Colors whose two endpoints are already orthogonally adjacent have 0 intermediate trail cells.
+    for col, pts in endpoints.items():
+        if total_per_col.get(col, 0) == 0:
+            cur_paths[col].append(list(pts[1]))
+
+    seen_per_col: Dict[int, int] = {}
     replay = [list(r) for r in board]
     for idx, (r, c, col) in enumerate(trail, 1):
         replay[r][c] = col
+        cur_paths[col].append([r, c])
+        seen_per_col[col] = seen_per_col.get(col, 0) + 1
+        if seen_per_col[col] == total_per_col[col]:
+            cur_paths[col].append(list(endpoints[col][1]))
         is_last = idx == len(trail)
         yield {
             "type": "solution" if is_last else "explore",
-            "state": {"mode": mode, "board": [list(row) for row in replay]},
+            "state": {
+                "mode": mode,
+                "board": [list(row) for row in replay],
+                "endpoints": ep_payload,
+                "paths": {str(k): [list(pt) for pt in v] for k, v in cur_paths.items()},
+            },
             "highlights": {"cells": [[r, c]], "color": "primary"},
             "desc": f"Route Color {col} through ({r + 1}, {c + 1})",
             "stats": {"step": idx, "total": len(trail)},
@@ -279,7 +299,12 @@ def solve(
     if not trail:
         yield {
             "type": "solution",
-            "state": {"mode": mode, "board": solved_grid},
+            "state": {
+                "mode": mode,
+                "board": solved_grid,
+                "endpoints": ep_payload,
+                "paths": {str(k): [list(pt) for pt in v] for k, v in cur_paths.items()},
+            },
             "highlights": {},
             "desc": "Already saturated!",
             "stats": {},

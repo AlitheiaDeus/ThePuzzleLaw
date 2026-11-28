@@ -21,6 +21,7 @@ def test_all_solvers_discovered_and_valid():
         "peg_solitaire",
         "sliding_tile",
         "sudoku",
+        "tower_of_hanoi",
         "unruly",
         "urjo",
     }
@@ -34,5 +35,5 @@ def test_all_solvers_discovered_and_valid():
         assert meta["slug"]
         assert meta["name"]
         assert meta["category"] in {"Cipher", "Path", "State"}
-        assert meta["renderer"] in ("grid", "text", "custom")
+        assert meta["renderer"] in ("grid", "text", "stack", "custom")
         assert isinstance(meta["presets"], dict) and len(meta["presets"]) >= 1

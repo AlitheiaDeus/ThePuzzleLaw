@@ -10,8 +10,8 @@ META: Dict[str, Any] = {
     "slug": "liquid_sorter",
     "name": "Liquid Sorter",
     "category": "Path",
-    "renderer": "custom",
-    "custom_view": "/renderers/custom/liquid_tubes.js",
+    "renderer": "stack",
+    "stack_meta": {"style": "tube"},
     "description": "A* pouring solver with variable tube capacities and symmetry-breaking pruning.",
     "presets": {
         "5 Tubes": {
