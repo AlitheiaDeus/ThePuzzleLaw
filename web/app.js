@@ -14,7 +14,13 @@ const state = {
   activeJobId: null,
   abortController: null,
   customRendererCache: new Map(),
+  undoStacks: new Map(),
+  redoStacks: new Map(),
+  pointerDown: false,
+  dragUndoCaptured: false,
 };
+
+const MAX_UNDO_HISTORY = 100;
 
 const els = {
   solverFilter: document.getElementById("solver-filter"),
@@ -41,6 +47,7 @@ const els = {
   btnLogs: document.getElementById("btn-logs"),
   logDrawer: document.getElementById("log-drawer"),
   logEntries: document.getElementById("log-entries"),
+  densityBadge: document.getElementById("density-badge"),
   stepDescLive: document.getElementById("step-desc-live"),
   stepStatsLive: document.getElementById("step-stats-live"),
   btnJson: document.getElementById("btn-json"),
@@ -53,6 +60,97 @@ const els = {
 function deepClone(obj) {
   return JSON.parse(JSON.stringify(obj));
 }
+
+function getUndoStack(slug) {
+  if (!state.undoStacks.has(slug)) state.undoStacks.set(slug, []);
+  return state.undoStacks.get(slug);
+}
+
+function getRedoStack(slug) {
+  if (!state.redoStacks.has(slug)) state.redoStacks.set(slug, []);
+  return state.redoStacks.get(slug);
+}
+
+function pushUndoSnapshot(prevState) {
+  if (!state.activeSolver || prevState == null) return;
+  const slug = state.activeSolver.slug;
+  const stack = getUndoStack(slug);
+  stack.push(deepClone(prevState));
+  if (stack.length > MAX_UNDO_HISTORY) stack.shift();
+  getRedoStack(slug).length = 0;
+}
+
+function performUndo() {
+  if (!state.activeSolver || state.abortController) return;
+  const slug = state.activeSolver.slug;
+  const undoStack = getUndoStack(slug);
+  if (undoStack.length === 0) return;
+  clearPlayback();
+  getRedoStack(slug).push(deepClone(state.editState));
+  state.editState = undoStack.pop();
+  saveDraft();
+  renderStage().then(() => {
+    els.stepDescLive.textContent = `Undo (${undoStack.length} left)`;
+  });
+}
+
+function performRedo() {
+  if (!state.activeSolver || state.abortController) return;
+  const slug = state.activeSolver.slug;
+  const redoStack = getRedoStack(slug);
+  if (redoStack.length === 0) return;
+  clearPlayback();
+  getUndoStack(slug).push(deepClone(state.editState));
+  state.editState = redoStack.pop();
+  saveDraft();
+  renderStage().then(() => {
+    els.stepDescLive.textContent = `Redo (${redoStack.length} left)`;
+  });
+}
+
+function setDensityBadge(level, label, tooltip = "") {
+  if (!els.densityBadge) return;
+  if (!level) {
+    els.densityBadge.className = "density-badge hidden";
+    els.densityBadge.textContent = "";
+    els.densityBadge.title = "";
+    return;
+  }
+  els.densityBadge.className = `density-badge ${level}`;
+  els.densityBadge.textContent = label || (level === "critical" ? "STATE EXPLOSION" : "HIGH DENSITY");
+  els.densityBadge.title = tooltip;
+}
+
+window.addEventListener("pointerdown", () => {
+  state.pointerDown = true;
+  state.dragUndoCaptured = false;
+}, true);
+
+window.addEventListener("pointerup", () => {
+  state.pointerDown = false;
+  state.dragUndoCaptured = false;
+}, true);
+
+window.addEventListener("pointercancel", () => {
+  state.pointerDown = false;
+  state.dragUndoCaptured = false;
+}, true);
+
+window.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const ae = document.activeElement;
+  if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable)) {
+    return;
+  }
+  const key = e.key.toLowerCase();
+  if (key === "z" && !e.shiftKey) {
+    e.preventDefault();
+    performUndo();
+  } else if (key === "y" || (key === "z" && e.shiftKey)) {
+    e.preventDefault();
+    performRedo();
+  }
+});
 
 const DRAFT_PREFIX = "tpl_draft_";
 const ACTIVE_SOLVER_KEY = "tpl_active_solver";
@@ -107,6 +205,7 @@ function clearPlayback() {
   stopPlayback();
   state.steps = [];
   state.stepIdx = 0;
+  setDensityBadge(null);
   updateTransport();
 }
 
@@ -197,6 +296,10 @@ async function renderStage() {
   const editable = !isPlaybackMode();
 
   const onEdit = (newState) => {
+    if (!state.pointerDown || !state.dragUndoCaptured) {
+      pushUndoSnapshot(state.editState);
+      if (state.pointerDown) state.dragUndoCaptured = true;
+    }
     clearPlayback();
     state.editState = newState;
     saveDraft();
@@ -449,6 +552,11 @@ async function runSolve() {
         } else if (evName === "progress") {
           els.stepDescLive.textContent = payload.desc || "Searching...";
           renderStats(payload.stats);
+        } else if (evName === "warning") {
+          const level = payload.level === "critical" ? "critical" : "warn";
+          const label = payload.label || (level === "critical" ? "STATE EXPLOSION" : "HIGH DENSITY");
+          setDensityBadge(level, label, payload.message || "");
+          appendLog(`[${label}] ${payload.message}`, level);
         } else if (evName === "step") {
           state.steps.push(payload);
           appendLog(`[${payload.type.toUpperCase()}] ${payload.desc}`, payload.type);
@@ -496,6 +604,7 @@ els.solverFilter.addEventListener("input", () => renderSidebar(els.solverFilter.
 
 els.presetSelect.addEventListener("change", () => {
   if (!state.activeSolver) return;
+  pushUndoSnapshot(state.editState);
   clearPlayback();
   state.activePresetName = els.presetSelect.value;
   state.editState = deepClone(state.activeSolver.presets[state.activePresetName] || {});
@@ -548,6 +657,7 @@ function clearBoardState(solver, curState) {
     next.terrain = emptyGrid;
     next.blocks = emptyGrid;
     next.chains = [];
+    delete next.portal_links;
     delete next.pieces;
   }
   if (Array.isArray(next.tubes)) {
@@ -575,6 +685,7 @@ function clearBoardState(solver, curState) {
 
 els.btnClear.addEventListener("click", () => {
   if (!state.activeSolver) return;
+  pushUndoSnapshot(state.editState);
   clearPlayback();
   state.editState = clearBoardState(state.activeSolver, state.editState);
   renderParams(state.activeSolver, extractPresetParams(state.activeSolver, state.editState));
@@ -585,6 +696,7 @@ els.btnClear.addEventListener("click", () => {
 
 els.btnReset.addEventListener("click", () => {
   if (!state.activeSolver) return;
+  pushUndoSnapshot(state.editState);
   clearPlayback();
   clearDraft(state.activeSolver.slug);
   state.editState = deepClone(state.activeSolver.presets[state.activePresetName] || {});
@@ -701,6 +813,7 @@ els.btnJsonClose.addEventListener("click", () => els.jsonModal.classList.add("hi
 els.btnJsonApply.addEventListener("click", () => {
   try {
     const parsed = JSON.parse(els.jsonTextarea.value);
+    pushUndoSnapshot(state.editState);
     clearPlayback();
     state.editState = parsed;
     saveDraft();

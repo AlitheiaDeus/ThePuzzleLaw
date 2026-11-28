@@ -1377,7 +1377,41 @@ textarea:focus {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   font-size: 12px;
+}
+
+.log-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.density-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.density-badge.warn {
+  background: rgba(250, 204, 21, 0.18);
+  color: #facc15;
+  border: 1px solid #facc15;
+}
+
+.density-badge.critical {
+  background: rgba(239, 68, 68, 0.22);
+  color: #f87171;
+  border: 1px solid #ef4444;
 }
 
 .stats-pills {
@@ -1406,6 +1440,16 @@ textarea:focus {
 
 .log-line.explore {
   color: var(--accent-secondary);
+}
+
+.log-line.warn {
+  color: #facc15;
+  font-weight: 700;
+}
+
+.log-line.critical {
+  color: #f87171;
+  font-weight: 800;
 }
 
 .log-line.backtrack,

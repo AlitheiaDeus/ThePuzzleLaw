@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import socket
 import threading
 import webbrowser
 from pathlib import Path
@@ -95,7 +96,7 @@ def main() -> None:
     global APP_LAUNCH_THEME
     parser = argparse.ArgumentParser(description="Launch The Puzzle Law local web hub.")
     parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
-    parser.add_argument("--port", type=int, default=8000, help="Bind port (default: 8000)")
+    parser.add_argument("--port", type=int, default=0, help="Bind port (default: 0, auto-assign free port)")
     parser.add_argument(
         "--theme",
         default="chalk",
@@ -105,12 +106,18 @@ def main() -> None:
     parser.add_argument("--no-browser", action="store_true", help="Do not auto-open browser")
     args = parser.parse_args()
 
+    port = args.port
+    if port == 0:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind((args.host, 0))
+            port = s.getsockname()[1]
+
     APP_LAUNCH_THEME = args.theme
-    url = f"http://{args.host}:{args.port}/?theme={args.theme}"
+    url = f"http://{args.host}:{port}/?theme={args.theme}"
     if not args.no_browser:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
 
-    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+    uvicorn.run(app, host=args.host, port=port, log_level="info")
 
 
 if __name__ == "__main__":

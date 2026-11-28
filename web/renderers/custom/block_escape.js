@@ -8,34 +8,48 @@ const BRUSHES = [
   { token: "g", label: "Omni (Green)", kind: "block", color: "#22c55e" },
   { token: "r", label: "Horiz ↔ (Red)", kind: "block", color: "#ef4444" },
   { token: "b", label: "Vert ↕ (Blue)", kind: "block", color: "#3b82f6" },
-  { token: "n", label: "Up ↑ (Purple)", kind: "block", color: "#a855f7" },
-  { token: "s", label: "Down ↓ (Purple)", kind: "block", color: "#a855f7" },
-  { token: "e", label: "Right → (Purple)", kind: "block", color: "#a855f7" },
-  { token: "w", label: "Left ← (Purple)", kind: "block", color: "#a855f7" },
-  { token: "__portalA__", label: "Portal A#", kind: "terrain", color: "#a855f7" },
-  { token: "__portalB__", label: "Portal B#", kind: "terrain", color: "#ec4899" },
+  { token: "__oneway__", label: "1-Way (Purple)", kind: "block", color: "#a855f7" },
+  { token: "__portal__", label: "Portal", kind: "terrain", color: "#a855f7" },
+  { token: "__portal_link__", label: "Portal Link ↔", kind: "tool", color: "#ec4899" },
   { token: "__ice__", label: "Ice Toggle ❄️", kind: "tool", color: "#e0f2fe" },
   { token: "__chain_same__", label: "Chain Same 🔗", kind: "tool", color: "#38bdf8" },
   { token: "__chain_invert__", label: "Chain Opp ⇄", kind: "tool", color: "#fb923c" },
+];
+
+const ONEWAY_DIRS = [
+  { token: "n", label: "Up ↑" },
+  { token: "s", label: "Down ↓" },
+  { token: "e", label: "Right →" },
+  { token: "w", label: "Left ←" },
 ];
 
 const PORTAL_COLORS = [
   ["rgba(168, 85, 247, 0.25)", "#a855f7", "#d8b4fe"],
   ["rgba(236, 72, 153, 0.25)", "#ec4899", "#f9a8d4"],
   ["rgba(99, 102, 241, 0.25)", "#6366f1", "#a5b4fc"],
+  ["rgba(14, 165, 233, 0.25)", "#0ea5e9", "#7dd3fc"],
+  ["rgba(245, 158, 11, 0.25)", "#f59e0b", "#fde68a"],
+  ["rgba(20, 184, 166, 0.25)", "#14b8a6", "#99f6e4"],
+  ["rgba(244, 63, 94, 0.25)", "#f43f5e", "#fda4af"],
   ["rgba(192, 132, 252, 0.25)", "#c084fc", "#e9d5ff"],
 ];
 
 function isPortalToken(tok) {
-  return /^([ABCD]|[AB]\d+)$/.test(String(tok || ""));
+  return /^([ABCD]|[AB]\d+|P\d+|\d+)$/.test(String(tok || ""));
 }
 
 function portalStyle(tok) {
   const s = String(tok || "");
-  const m = s.match(/^[AB](\d+)$/);
   let idx = 0;
-  if (m) {
-    idx = (parseInt(m[1], 10) - 1) % PORTAL_COLORS.length;
+  const mp = s.match(/^P(\d+)$/);
+  const md = s.match(/^(\d+)$/);
+  const mab = s.match(/^[AB](\d+)$/);
+  if (mp) {
+    idx = parseInt(mp[1], 10) % PORTAL_COLORS.length;
+  } else if (md) {
+    idx = parseInt(md[1], 10) % PORTAL_COLORS.length;
+  } else if (mab) {
+    idx = Math.max(0, parseInt(mab[1], 10) - 1) % PORTAL_COLORS.length;
   } else {
     idx = Math.max(0, "ABCD".indexOf(s)) % PORTAL_COLORS.length;
   }
@@ -76,18 +90,78 @@ const DIR_GLYPH = {
 
 let activeBrush = "g";
 let targetDirToken = "t";
-let portalPairNum = 1;
+let oneWayDirToken = "n";
+let portalPairNum = 0;
 let autoNewPiece = true;
 let iceModifier = false;
 let lastPieceToken = "g1";
 let showTextDrawer = false;
 let chainSourceToken = null;
+let portalLinkSource = null; // { token: string, cells: [r, c][] }
+let lastRenderedTerrainMat = null;
+let pendingPortalAutoAdvance = false;
+let lastRenderCtx = null;
 
 // Drag-painting state (persists across re-renders triggered by onEdit)
 let dragActive = false;
 let dragErase = false;
 let dragToken = null;
 let dragVisited = new Set();
+
+function countPortalComponents(tMat, tok) {
+  if (!tMat || !tok) return 0;
+  const rows = tMat.length;
+  const cols = tMat[0]?.length || 0;
+  const seen = new Set();
+  let comps = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const k = `${r},${c}`;
+      if (tMat[r][c] !== tok || seen.has(k)) continue;
+      comps++;
+      seen.add(k);
+      const q = [[r, c]];
+      while (q.length > 0) {
+        const [cr, cc] = q.shift();
+        for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+          const nr = cr + dr;
+          const nc = cc + dc;
+          const nk = `${nr},${nc}`;
+          if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !seen.has(nk) && tMat[nr][nc] === tok) {
+            seen.add(nk);
+            q.push([nr, nc]);
+          }
+        }
+      }
+    }
+  }
+  return comps;
+}
+
+function nextAvailablePortalNum(tMat, startFrom = 0) {
+  for (let n = startFrom; n <= 20; n++) {
+    if (countPortalComponents(tMat, `P${n}`) < 2) return n;
+  }
+  for (let n = 0; n < startFrom; n++) {
+    if (countPortalComponents(tMat, `P${n}`) < 2) return n;
+  }
+  return Math.min(20, startFrom);
+}
+
+function cellsAreAdjacent(cellsA, cellsB) {
+  const setB = new Set(cellsB.map(([r, c]) => `${r},${c}`));
+  for (const [r, c] of cellsA) {
+    if (
+      setB.has(`${r - 1},${c}`) ||
+      setB.has(`${r + 1},${c}`) ||
+      setB.has(`${r},${c - 1}`) ||
+      setB.has(`${r},${c + 1}`)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function parseTokenMatrix(str, rows, cols) {
   const lines = String(str || "")
@@ -254,6 +328,9 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
     ? renderState.pieces
     : null;
   const chains = Array.isArray(renderState.chains) ? renderState.chains : [];
+  const portalLinks = Array.isArray(renderState.portal_links) ? renderState.portal_links : [];
+  lastRenderedTerrainMat = tMat;
+  lastRenderCtx = { stage, solver, renderState, highlights, editable, onEdit };
 
   const canEdit = editable && typeof onEdit === "function";
 
@@ -292,6 +369,63 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
     next.blocks = serializeTokenMatrix(nb);
     next.board = rebuildBoard(nt, nb);
     delete next.pieces;
+    onEdit(next);
+  };
+
+  const handlePortalLinkClick = (r, c) => {
+    const curTok = tMat[r]?.[c];
+    if (!isPortalToken(curTok)) {
+      portalLinkSource = null;
+      render(stage, solver, renderState, highlights, editable, onEdit);
+      return;
+    }
+    const padCells = getConnectedCells(tMat, r, c);
+    if (!portalLinkSource) {
+      portalLinkSource = { token: curTok, cells: padCells };
+      render(stage, solver, renderState, highlights, editable, onEdit);
+      return;
+    }
+    const samePad =
+      portalLinkSource.cells.length === padCells.length &&
+      portalLinkSource.cells.some(([sr, sc]) => sr === r && sc === c);
+    if (samePad) {
+      portalLinkSource = null;
+      render(stage, solver, renderState, highlights, editable, onEdit);
+      return;
+    }
+
+    const next = JSON.parse(JSON.stringify(renderState));
+    const nt = parseTokenMatrix(next.terrain, rows, cols);
+    const nb = parseTokenMatrix(next.blocks, rows, cols);
+    const nextLinks = Array.isArray(next.portal_links) ? next.portal_links.slice() : [];
+
+    if (!cellsAreAdjacent(portalLinkSource.cells, padCells)) {
+      // Relabel target pad to match source portal token (undirected pair with same number)
+      for (const [pr, pc] of padCells) {
+        nt[pr][pc] = portalLinkSource.token;
+      }
+      // Remove any stale explicit link for these tokens
+      next.portal_links = nextLinks.filter(
+        (pair) => !(Array.isArray(pair) && (pair.includes(portalLinkSource.token) || pair.includes(curTok)))
+      );
+      if (next.portal_links.length === 0) delete next.portal_links;
+      next.terrain = serializeTokenMatrix(nt);
+      next.board = rebuildBoard(nt, nb);
+      delete next.pieces;
+    } else {
+      // Adjacent pads: bind via undirected portal_links pair so they don't merge
+      const pairKey = [portalLinkSource.token, curTok].sort().join("|");
+      const existingIdx = nextLinks.findIndex(
+        (pair) => Array.isArray(pair) && pair.length === 2 && [pair[0], pair[1]].sort().join("|") === pairKey
+      );
+      if (existingIdx >= 0) {
+        nextLinks.splice(existingIdx, 1);
+      } else {
+        nextLinks.push([portalLinkSource.token, curTok]);
+      }
+      next.portal_links = nextLinks;
+    }
+    portalLinkSource = null;
     onEdit(next);
   };
 
@@ -357,45 +491,102 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
   if (canEdit && !window.__blockEscapePointerBound) {
     window.__blockEscapePointerBound = true;
     window.addEventListener("pointerup", () => {
+      const wasPortalStroke = pendingPortalAutoAdvance;
+      pendingPortalAutoAdvance = false;
       dragActive = false;
       dragErase = false;
       dragToken = null;
       dragVisited.clear();
+      if (wasPortalStroke && lastRenderedTerrainMat) {
+        const curTok = `P${portalPairNum}`;
+        if (countPortalComponents(lastRenderedTerrainMat, curTok) >= 2) {
+          portalPairNum = nextAvailablePortalNum(lastRenderedTerrainMat, portalPairNum + 1);
+          if (lastRenderCtx) {
+            const c = lastRenderCtx;
+            render(c.stage, c.solver, c.renderState, c.highlights, c.editable, c.onEdit);
+          }
+        }
+      }
     });
   }
 
-  // 1. Toolbar: Size + Quick Actions
+  // 1. Toolbar: Quick-Pick Size Selector + Quick Actions
   if (canEdit) {
     const topBar = document.createElement("div");
     topBar.className = "grid-toolbar";
     topBar.style.flexWrap = "wrap";
 
-    const rInput = document.createElement("input");
-    rInput.type = "number";
-    rInput.min = 3;
-    rInput.max = 15;
-    rInput.value = rows;
-    rInput.className = "dim-input";
-    rInput.title = "Rows";
+    const makeDimInput = (labelText, curVal, onPick) => {
+      const wrap = document.createElement("label");
+      wrap.style.position = "relative";
+      wrap.style.display = "inline-flex";
+      wrap.style.alignItems = "center";
+      wrap.style.gap = "5px";
+      wrap.style.fontSize = "12px";
+      wrap.style.color = "var(--text-muted)";
+      wrap.textContent = labelText;
 
-    const xLbl = document.createElement("span");
-    xLbl.textContent = "×";
-    xLbl.style.color = "var(--text-muted)";
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.inputMode = "numeric";
+      inp.maxLength = 2;
+      inp.value = String(curVal);
+      inp.style.width = "36px";
+      inp.style.textAlign = "center";
 
-    const cInput = document.createElement("input");
-    cInput.type = "number";
-    cInput.min = 3;
-    cInput.max = 15;
-    cInput.value = cols;
-    cInput.className = "dim-input";
-    cInput.title = "Columns";
+      const pad = document.createElement("div");
+      pad.style.position = "absolute";
+      pad.style.top = "100%";
+      pad.style.left = "0";
+      pad.style.marginTop = "4px";
+      pad.style.display = "none";
+      pad.style.gridTemplateColumns = "repeat(4, 30px)";
+      pad.style.gap = "3px";
+      pad.style.padding = "5px";
+      pad.style.background = "var(--bg-panel)";
+      pad.style.border = "1px solid var(--border)";
+      pad.style.borderRadius = "4px";
+      pad.style.zIndex = "30";
+      pad.style.boxShadow = "0 4px 12px rgba(0, 0, 0, 0.35)";
 
-    const btnResize = document.createElement("button");
-    btnResize.className = "btn";
-    btnResize.textContent = "Resize";
-    btnResize.addEventListener("click", () => {
-      const nr = Math.max(3, Math.min(15, parseInt(rInput.value, 10) || rows));
-      const nc = Math.max(3, Math.min(15, parseInt(cInput.value, 10) || cols));
+      for (let d = 3; d <= 15; d++) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn" + (d === curVal ? " btn-solve" : "");
+        btn.style.padding = "3px 0";
+        btn.style.fontSize = "12px";
+        btn.textContent = String(d);
+        btn.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          inp.value = String(d);
+          pad.style.display = "none";
+          onPick();
+        });
+        pad.appendChild(btn);
+      }
+
+      inp.addEventListener("focus", () => { pad.style.display = "grid"; });
+      inp.addEventListener("click", () => { inp.select(); pad.style.display = "grid"; });
+      inp.addEventListener("blur", () => { pad.style.display = "none"; });
+
+      wrap.appendChild(inp);
+      wrap.appendChild(pad);
+      return { wrap, inp };
+    };
+
+    let rowsCtrl;
+    let colsCtrl;
+    const applyDims = () => {
+      const rawR = parseInt(rowsCtrl.inp.value, 10);
+      const rawC = parseInt(colsCtrl.inp.value, 10);
+      if (!Number.isInteger(rawR) || !Number.isInteger(rawC)) return;
+      const nr = Math.max(3, Math.min(15, rawR));
+      const nc = Math.max(3, Math.min(15, rawC));
+      if (nr === rows && nc === cols) {
+        rowsCtrl.inp.value = String(nr);
+        colsCtrl.inp.value = String(nc);
+        return;
+      }
       const nt = parseTokenMatrix(renderState.terrain, nr, nc);
       const nb = parseTokenMatrix(renderState.blocks, nr, nc);
       const next = JSON.parse(JSON.stringify(renderState));
@@ -404,7 +595,16 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
       next.board = rebuildBoard(nt, nb);
       delete next.pieces;
       onEdit(next);
-    });
+    };
+
+    rowsCtrl = makeDimInput("Rows", rows, applyDims);
+    colsCtrl = makeDimInput("Cols", cols, applyDims);
+    for (const inp of [rowsCtrl.inp, colsCtrl.inp]) {
+      inp.addEventListener("change", applyDims);
+      inp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { applyDims(); inp.blur(); }
+      });
+    }
 
     const btnClear = document.createElement("button");
     btnClear.className = "btn";
@@ -417,7 +617,10 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
       next.blocks = serializeTokenMatrix(nb);
       next.board = rebuildBoard(nt, nb);
       next.chains = [];
+      delete next.portal_links;
       chainSourceToken = null;
+      portalLinkSource = null;
+      portalPairNum = 0;
       delete next.pieces;
       onEdit(next);
     });
@@ -447,7 +650,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
       render(stage, solver, renderState, highlights, editable, onEdit);
     });
 
-    topBar.append(rInput, xLbl, cInput, btnResize, btnClear, btnNewPiece, btnIceMod, btnText);
+    topBar.append(rowsCtrl.wrap, colsCtrl.wrap, btnClear, btnNewPiece, btnIceMod, btnText);
     stage.appendChild(topBar);
 
     // 2. Brush Bar
@@ -471,47 +674,49 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
         dot.style.height = "10px";
         dot.style.borderRadius = "2px";
         dot.style.background =
-          item.token === "__portalA__" || item.token === "__portalB__"
-            ? portalStyle(`A${portalPairNum}`)[1]
+          item.token === "__portal__"
+            ? portalStyle(`P${portalPairNum}`)[1]
             : item.color;
         dot.style.display = "inline-block";
         btn.appendChild(dot);
       }
-      const btnText =
-        item.token === "__portalA__"
-          ? `Portal A${portalPairNum}`
-          : item.token === "__portalB__"
-          ? `Portal B${portalPairNum}`
+      const btnLabel =
+        item.token === "__portal__"
+          ? `Portal P${portalPairNum}`
+          : item.token === "__oneway__"
+          ? `1-Way ${DIR_GLYPH[oneWayDirToken]} (Purple)`
           : item.label;
-      btn.appendChild(document.createTextNode(btnText));
+      btn.appendChild(document.createTextNode(btnLabel));
       btn.addEventListener("click", () => {
         activeBrush = item.token;
         chainSourceToken = null;
+        portalLinkSource = null;
         render(stage, solver, renderState, highlights, editable, onEdit);
       });
       brushBar.appendChild(btn);
     }
     stage.appendChild(brushBar);
 
-    if (activeBrush === "__portalA__" || activeBrush === "__portalB__") {
+    if (activeBrush === "__portal__") {
       const pBar = document.createElement("div");
       pBar.className = "grid-toolbar";
+      const padCount = countPortalComponents(tMat, `P${portalPairNum}`);
       const pLbl = document.createElement("span");
-      pLbl.textContent = `Portal Pair #${portalPairNum} (A${portalPairNum} ↔ B${portalPairNum}):`;
+      pLbl.textContent = `Portal #${portalPairNum} (P${portalPairNum} ↔ P${portalPairNum}${padCount === 1 ? " · place partner pad" : ""}):`;
       pLbl.style.fontSize = "11px";
       pLbl.style.color = "var(--text-muted)";
       const btnPrev = document.createElement("button");
       btnPrev.className = "btn";
-      btnPrev.textContent = "− Pair";
+      btnPrev.textContent = "− #";
       btnPrev.style.padding = "2px 7px";
       btnPrev.style.fontSize = "11px";
       btnPrev.addEventListener("click", () => {
-        portalPairNum = Math.max(1, portalPairNum - 1);
+        portalPairNum = Math.max(0, portalPairNum - 1);
         render(stage, solver, renderState, highlights, editable, onEdit);
       });
       const btnNext = document.createElement("button");
       btnNext.className = "btn";
-      btnNext.textContent = "+ Pair";
+      btnNext.textContent = "+ #";
       btnNext.style.padding = "2px 7px";
       btnNext.style.fontSize = "11px";
       btnNext.addEventListener("click", () => {
@@ -520,6 +725,41 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
       });
       pBar.append(pLbl, btnPrev, btnNext);
       stage.appendChild(pBar);
+    }
+
+    if (activeBrush === "__portal_link__") {
+      const tip = document.createElement("div");
+      tip.style.fontSize = "11px";
+      tip.style.color = "var(--text-muted)";
+      tip.style.marginBottom = "4px";
+      tip.textContent = portalLinkSource
+        ? `Portal link: ${portalLinkSource.token} — click partner portal pad (undirected)`
+        : "Click a portal pad, then click another portal pad to link them (undirected)";
+      stage.appendChild(tip);
+    }
+
+    if (activeBrush === "__oneway__") {
+      const owBar = document.createElement("div");
+      owBar.className = "grid-toolbar";
+      owBar.style.flexWrap = "wrap";
+      const owLbl = document.createElement("span");
+      owLbl.textContent = "1-Way Dir:";
+      owLbl.style.fontSize = "11px";
+      owLbl.style.color = "var(--text-muted)";
+      owBar.appendChild(owLbl);
+      for (const od of ONEWAY_DIRS) {
+        const b = document.createElement("button");
+        b.className = "btn" + (oneWayDirToken === od.token ? " btn-solve" : "");
+        b.style.padding = "3px 7px";
+        b.style.fontSize = "11px";
+        b.textContent = od.label;
+        b.addEventListener("click", () => {
+          oneWayDirToken = od.token;
+          render(stage, solver, renderState, highlights, editable, onEdit);
+        });
+        owBar.appendChild(b);
+      }
+      stage.appendChild(owBar);
     }
 
     if (activeBrush === "t") {
@@ -714,6 +954,9 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
           pLbl.style.left = "2px";
           pLbl.style.zIndex = "1";
         }
+        if (portalLinkSource && portalLinkSource.cells.some(([pr, pc]) => pr === r && pc === c)) {
+          cell.style.boxShadow = "inset 0 0 0 2px #ec4899";
+        }
         cell.appendChild(pLbl);
       } else {
         cell.style.background = "var(--bg-cell)";
@@ -815,6 +1058,10 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
             toggleIceOnPiece(r, c);
             return;
           }
+          if (e.button !== 2 && activeBrush === "__portal_link__") {
+            handlePortalLinkClick(r, c);
+            return;
+          }
           if (e.button !== 2 && (activeBrush === "__chain_same__" || activeBrush === "__chain_invert__")) {
             handleChainClick(r, c, activeBrush === "__chain_invert__" ? "invert" : "same");
             return;
@@ -828,21 +1075,21 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
             dragToken = "o";
           } else {
             const brushDef = BRUSHES.find((b) => b.token === activeBrush) || BRUSHES[0];
-            if (activeBrush === "__portalA__") {
-              dragToken = `A${portalPairNum}`;
-            } else if (activeBrush === "__portalB__") {
-              dragToken = `B${portalPairNum}`;
+            if (activeBrush === "__portal__") {
+              dragToken = `P${portalPairNum}`;
+              pendingPortalAutoAdvance = true;
             } else if (brushDef.kind === "terrain") {
               dragToken = activeBrush;
             } else if (activeBrush === "t") {
               dragToken = `${targetDirToken}${iceModifier ? "'" : ""}`;
               lastPieceToken = dragToken;
             } else {
+              const effectiveBase = activeBrush === "__oneway__" ? oneWayDirToken : activeBrush;
               if (e.shiftKey || !autoNewPiece) {
                 const lastBase = lastPieceToken.replace("'", "")[0];
-                dragToken = lastBase === activeBrush ? lastPieceToken : nextFreeToken(bMat, activeBrush, iceModifier);
+                dragToken = lastBase === effectiveBase ? lastPieceToken : nextFreeToken(bMat, effectiveBase, iceModifier);
               } else {
-                dragToken = nextFreeToken(bMat, activeBrush, iceModifier);
+                dragToken = nextFreeToken(bMat, effectiveBase, iceModifier);
               }
               lastPieceToken = dragToken;
             }
@@ -899,7 +1146,37 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
   copyBar.appendChild(btnCopy);
   stage.appendChild(copyBar);
 
-  // 4. Active Chains summary (with click-to-remove when editing)
+  // 4. Active Chains & Portal Links summary (with click-to-remove when editing)
+  if (portalLinks.length > 0) {
+    const pLinkBar = document.createElement("div");
+    pLinkBar.className = "grid-toolbar";
+    pLinkBar.style.marginTop = "8px";
+    pLinkBar.style.flexWrap = "wrap";
+    const lbl = document.createElement("span");
+    lbl.textContent = "Portal Links:";
+    lbl.style.fontSize = "11px";
+    lbl.style.color = "var(--text-muted)";
+    pLinkBar.appendChild(lbl);
+
+    portalLinks.forEach((pair, idx) => {
+      const chip = document.createElement("button");
+      chip.className = "btn";
+      chip.style.fontSize = "11px";
+      chip.style.padding = "2px 7px";
+      chip.textContent = `${pair.join(" ↔ ")}${canEdit ? " ×" : ""}`;
+      if (canEdit) {
+        chip.addEventListener("click", () => {
+          const next = JSON.parse(JSON.stringify(renderState));
+          next.portal_links = portalLinks.filter((_, i) => i !== idx);
+          if (next.portal_links.length === 0) delete next.portal_links;
+          onEdit(next);
+        });
+      }
+      pLinkBar.appendChild(chip);
+    });
+    stage.appendChild(pLinkBar);
+  }
+
   if (chains.length > 0) {
     const cBar = document.createElement("div");
     cBar.className = "grid-toolbar";

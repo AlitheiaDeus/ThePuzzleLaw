@@ -128,7 +128,12 @@ def _get_components(cells: Set[Tuple[int, int]]) -> List[Set[Tuple[int, int]]]:
     return components
 
 
-def _parse_level(terrain_str: str, blocks_str: str, chains_config: List[Any]):
+def _parse_level(
+    terrain_str: str,
+    blocks_str: str,
+    chains_config: List[Any],
+    portal_links: Optional[List[Any]] = None,
+):
     terrain_lines = [l.split() for l in terrain_str.strip().splitlines() if l.strip()]
     blocks_lines = [l.split() for l in blocks_str.strip().splitlines() if l.strip()]
     max_y = max(len(terrain_lines), len(blocks_lines))
@@ -153,14 +158,29 @@ def _parse_level(terrain_str: str, blocks_str: str, chains_config: List[Any]):
                 portal_labels[(x, y)] = char
 
     portal_pairs = []
+    explicit_linked_tokens: Set[str] = set()
+    for link in (portal_links or []):
+        if isinstance(link, (list, tuple)) and len(link) == 2:
+            t1, t2 = str(link[0]), str(link[1])
+            if t1 in raw_portals and t2 in raw_portals and t1 != t2:
+                c1 = _get_components(raw_portals[t1])
+                c2 = _get_components(raw_portals[t2])
+                if len(c1) == 1 and len(c2) == 1:
+                    portal_pairs.append((c1[0], c2[0]))
+                    explicit_linked_tokens.add(t1)
+                    explicit_linked_tokens.add(t2)
+
     numbered_sides: Dict[str, Dict[str, Set[Tuple[int, int]]]] = {}
     legacy_portals: Dict[str, Set[Tuple[int, int]]] = {}
     for p_tok, coords in raw_portals.items():
+        if p_tok in explicit_linked_tokens:
+            continue
         m = re.match(r"^([AB])(\d+)$", p_tok)
         if m:
             side, num = m.group(1), m.group(2)
             numbered_sides.setdefault(num, {})[side] = coords
         else:
+            # Supports undirected numbered portals (P0, P1, ..., 0, 1, ...) and legacy A/B/C/D
             legacy_portals[p_tok] = coords
 
     for num, sides in numbered_sides.items():
@@ -329,25 +349,29 @@ def solve(
     terrain = params.get("terrain") or state.get("terrain", "")
     blocks = params.get("blocks") or state.get("blocks", "")
     chains = state.get("chains", [])
+    portal_links = state.get("portal_links", [])
     search_mode = params.get("search_mode", "bfs")
     multi_step = bool(params.get("multi_step", True))
     glitches_allowed = bool(params.get("glitches_allowed", False))
 
     static_grid, portal_pairs, portal_labels, target_zone, blocks_info, groups, init_state, max_x, max_y = (
-        _parse_level(terrain, blocks, chains)
+        _parse_level(terrain, blocks, chains, portal_links)
     )
 
     stride = max_x + 2
 
     def make_state_from_masks(masks: Tuple[int, ...]) -> Dict[str, Any]:
         st_tuple = tuple((bid, tuple(sorted(_mask_to_cells(m, stride)))) for bid, m in enumerate(masks))
-        return {
+        out_state: Dict[str, Any] = {
             "terrain": terrain,
             "blocks": blocks,
             "chains": chains,
             "board": _render_board(st_tuple, blocks_info, static_grid, target_zone, portal_labels, max_x, max_y),
             "pieces": _render_pieces(st_tuple, max_x, max_y),
         }
+        if portal_links:
+            out_state["portal_links"] = portal_links
+        return out_state
 
     init_masks = tuple(_cells_to_mask(set(cells), stride) for _, cells in init_state)
     t_id = next((bid for bid, data in blocks_info.items() if data["type"] == "t"), None)

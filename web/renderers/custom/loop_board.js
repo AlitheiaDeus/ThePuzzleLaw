@@ -32,6 +32,15 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
   const hEdges = renderState?.h_edges || [];
   const vEdges = renderState?.v_edges || [];
   const zones = renderState?.zones || null;
+  const cellRegions = renderState?.cell_regions || null;
+  const REGION_COLORS = [
+    "rgba(56, 189, 248, 0.16)",  // 0: Sea (Outside)
+    "rgba(74, 222, 128, 0.24)",  // 1: Isle (Inside)
+    "rgba(251, 191, 36, 0.20)",  // 2: Cluster A
+    "rgba(192, 132, 252, 0.20)", // 3: Cluster B
+    "rgba(251, 113, 133, 0.20)", // 4: Cluster A2
+    "rgba(45, 212, 191, 0.20)",  // 5: Cluster B2
+  ];
   const hasRegionSize = renderState?.region_size !== undefined;
 
   if (editable) {
@@ -140,6 +149,16 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
         rect.setAttribute("width", String(cell));
         rect.setAttribute("height", String(cell));
         rect.setAttribute("fill", PALISADE_ZONE_COLORS[zones[r][c] % PALISADE_ZONE_COLORS.length]);
+        fillLayer.appendChild(rect);
+      } else if (cellRegions && cellRegions[r] && cellRegions[r][c] !== null && cellRegions[r][c] !== undefined) {
+        const reg = cellRegions[r][c];
+        const fillCol = reg < 2 ? REGION_COLORS[reg] : REGION_COLORS[2 + ((reg - 2) % 4)];
+        const rect = document.createElementNS(ns, "rect");
+        rect.setAttribute("x", String(pad + c * cell));
+        rect.setAttribute("y", String(pad + r * cell));
+        rect.setAttribute("width", String(cell));
+        rect.setAttribute("height", String(cell));
+        rect.setAttribute("fill", fillCol);
         fillLayer.appendChild(rect);
       }
 

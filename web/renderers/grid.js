@@ -24,6 +24,10 @@ const BLOCK_TOKEN_BRUSHES = [
 ];
 
 let activeBrush = 1;
+let lastGridSolverSlug = null;
+let paletteDragActive = false;
+let paletteDragVal = null;
+let paletteDragVisited = new Set();
 let activeTokenBrush = "x";
 let editSubMode = "value"; // "value" | "zone" | "clue"
 let activeZoneBrush = 0;
@@ -142,6 +146,22 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
   const colors = gm.colors || {};
   const labels = gm.labels || {};
   const canEdit = editable && gm.editable !== false;
+
+  if (solver.slug !== lastGridSolverSlug) {
+    lastGridSolverSlug = solver.slug;
+    if (gm.default_brush !== undefined) {
+      activeBrush = gm.default_brush;
+    }
+  }
+
+  if (canEdit && mode === "palette" && !window.__gridPalettePointerBound) {
+    window.__gridPalettePointerBound = true;
+    window.addEventListener("pointerup", () => {
+      paletteDragActive = false;
+      paletteDragVal = null;
+      paletteDragVisited.clear();
+    });
+  }
 
   if (editSubMode === "zone" && (!gm.zone_editable || !renderState.zones)) {
     editSubMode = "value";
@@ -525,13 +545,25 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
     stage.appendChild(mBar);
   }
 
-  // Optional brush toolbar for palette mode (Flood, Flow)
+  // Optional brush toolbar for palette mode (Flood, Flow, Peg Solitaire)
   if (mode === "palette" && canEdit) {
     const bar = document.createElement("div");
     bar.className = "grid-toolbar";
     const maxVal = renderState.num_colors ? renderState.num_colors - 1 : (gm.max_val ?? 5);
     const minVal = gm.min_val ?? 0;
-    if (activeBrush < minVal || activeBrush > maxVal) activeBrush = minVal;
+    const emptyVal = gm.empty_val ?? 0;
+    const hideEmpty = Boolean(gm.hide_empty_brush);
+    const brushLabels = gm.brush_labels || null;
+    const validVals = [];
+    for (let v = minVal; v <= maxVal; v++) {
+      if (hideEmpty && v === emptyVal) continue;
+      validVals.push(v);
+    }
+    if (!validVals.includes(activeBrush)) {
+      activeBrush = gm.default_brush !== undefined && validVals.includes(gm.default_brush)
+        ? gm.default_brush
+        : (validVals[0] ?? minVal);
+    }
 
     const lbl = document.createElement("span");
     lbl.style.fontSize = "12px";
@@ -539,16 +571,51 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
     lbl.textContent = "Brush:";
     bar.appendChild(lbl);
 
-    for (let v = minVal; v <= maxVal; v++) {
-      const sw = document.createElement("button");
-      sw.className = "palette-swatch" + (activeBrush === v ? " selected" : "");
-      sw.style.background = colors[String(v)] || "#555";
-      sw.title = `Value ${v}`;
-      sw.addEventListener("click", () => {
-        activeBrush = v;
-        renderGrid(stage, solver, renderState, highlights, editable, onEdit);
-      });
-      bar.appendChild(sw);
+    for (const v of validVals) {
+      if (brushLabels && brushLabels[String(v)]) {
+        const btn = document.createElement("button");
+        btn.className = "btn" + (activeBrush === v ? " btn-solve" : "");
+        btn.style.padding = "4px 9px";
+        btn.style.fontSize = "12px";
+        btn.style.display = "inline-flex";
+        btn.style.alignItems = "center";
+        btn.style.gap = "5px";
+        if (colors[String(v)] && colors[String(v)] !== "transparent") {
+          const dot = document.createElement("span");
+          dot.style.width = "10px";
+          dot.style.height = "10px";
+          dot.style.borderRadius = "50%";
+          dot.style.background = colors[String(v)];
+          dot.style.border = "1px solid var(--border)";
+          dot.style.display = "inline-block";
+          btn.appendChild(dot);
+        }
+        btn.appendChild(document.createTextNode(brushLabels[String(v)]));
+        btn.addEventListener("click", () => {
+          activeBrush = v;
+          renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+        });
+        bar.appendChild(btn);
+      } else {
+        const sw = document.createElement("button");
+        sw.className = "palette-swatch" + (activeBrush === v ? " selected" : "");
+        sw.style.background = colors[String(v)] || "#555";
+        sw.title = `Value ${v}`;
+        sw.addEventListener("click", () => {
+          activeBrush = v;
+          renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+        });
+        bar.appendChild(sw);
+      }
+    }
+
+    if (gm.toggle_empty) {
+      const hint = document.createElement("span");
+      hint.style.fontSize = "11px";
+      hint.style.color = "var(--text-muted)";
+      hint.style.marginLeft = "6px";
+      hint.textContent = "(Blank = dead space · click again or right-click to clear)";
+      bar.appendChild(hint);
     }
 
     if (typeof renderState.num_colors === "number") {
@@ -695,9 +762,13 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
       // Color styling
       if (zones && zones[r] && zones[r][c] !== undefined) {
         cell.style.background = ZONE_COLORS[zones[r][c] % ZONE_COLORS.length];
+      } else if (gm.empty_is_void && val === (gm.empty_val ?? 0)) {
+        cell.style.background = "transparent";
+        cell.style.borderStyle = "dashed";
+        cell.style.opacity = canEdit ? "0.35" : "0.12";
       } else if (colors[String(val)]) {
         cell.style.background = colors[String(val)];
-        if (val !== 0 && mode !== "binary" && mode !== "cycle") {
+        if (val !== 0 && mode !== "binary" && mode !== "cycle" && !(gm.empty_is_void && val === 1)) {
           cell.style.color = "#111";
         }
       }
@@ -850,13 +921,42 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
               renderGrid(stage, solver, renderState, highlights, editable, onEdit);
             });
           }
+        } else if (mode === "palette") {
+          cell.addEventListener("contextmenu", (e) => e.preventDefault());
+          cell.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            const emptyVal = gm.empty_val ?? 0;
+            const targetVal =
+              e.button === 2
+                ? emptyVal
+                : gm.toggle_empty && val === activeBrush
+                  ? emptyVal
+                  : activeBrush;
+            paletteDragActive = true;
+            paletteDragVal = targetVal;
+            paletteDragVisited = new Set([`${r},${c}`]);
+            if (val !== targetVal) {
+              const next = JSON.parse(JSON.stringify(renderState));
+              next.board[r][c] = targetVal;
+              onEdit(next);
+            }
+          });
+          cell.addEventListener("pointerenter", () => {
+            if (!paletteDragActive || paletteDragVal === null) return;
+            const key = `${r},${c}`;
+            if (paletteDragVisited.has(key)) return;
+            paletteDragVisited.add(key);
+            if (val !== paletteDragVal) {
+              const next = JSON.parse(JSON.stringify(renderState));
+              next.board[r][c] = paletteDragVal;
+              onEdit(next);
+            }
+          });
         } else {
           cell.tabIndex = 0;
           cell.addEventListener("click", () => {
             const next = JSON.parse(JSON.stringify(renderState));
-            if (mode === "palette") {
-              next.board[r][c] = activeBrush;
-            } else if (mode === "cycle" || mode === "binary") {
+            if (mode === "cycle" || mode === "binary") {
               const minV = gm.min_val ?? 0;
               const maxV = gm.max_val ?? 1;
               next.board[r][c] = val >= maxV ? minV : val + 1;

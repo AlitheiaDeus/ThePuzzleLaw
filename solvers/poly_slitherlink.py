@@ -263,8 +263,55 @@ def solve(
         while len(edge_faces[ei]) < 2:
             edge_faces[ei].append(ext_node)
 
+    def _compute_face_regions() -> Optional[List[Optional[int]]]:
+        p_arr = list(range(ext_node + 1))
+        w_arr = [0] * (ext_node + 1)
+
+        def _f(x: int) -> Tuple[int, int]:
+            p = 0
+            while p_arr[x] != x:
+                p ^= w_arr[x]
+                x = p_arr[x]
+            return x, p
+
+        def _u(a: int, b: int, w: int) -> bool:
+            ra, pa = _f(a)
+            rb, pb = _f(b)
+            if ra == rb:
+                return (pa ^ pb) == w
+            p_arr[rb] = ra
+            w_arr[rb] = pa ^ pb ^ w
+            return True
+
+        for ei, val in enumerate(ev):
+            if val != 0:
+                fa, fb = edge_faces[ei]
+                if not _u(fa, fb, 1 if val == 1 else 0):
+                    return None
+
+        ext_root, ext_p = _f(ext_node)
+        clusters: Dict[int, List[Tuple[int, int]]] = {}
+        for fi in range(n_f):
+            rc, pc = _f(fi)
+            clusters.setdefault(rc, []).append((fi, pc))
+        ab_idx: Dict[int, int] = {}
+        nxt_idx = 0
+        for rc, members in clusters.items():
+            if rc != ext_root and len(members) >= 2:
+                ab_idx[rc] = nxt_idx
+                nxt_idx += 1
+
+        reg: List[Optional[int]] = [None] * n_f
+        for fi in range(n_f):
+            rc, pc = _f(fi)
+            if rc == ext_root:
+                reg[fi] = pc ^ ext_p
+            elif rc in ab_idx:
+                reg[fi] = 2 + ab_idx[rc] * 2 + pc
+        return reg
+
     def snap() -> Dict[str, Any]:
-        return {
+        out: Dict[str, Any] = {
             "tiling": tiling,
             "rows": rows,
             "cols": cols,
@@ -273,6 +320,10 @@ def solve(
             "faces": faces,
             "edge_values": list(ev),
         }
+        reg = _compute_face_regions()
+        if reg is not None:
+            out["face_regions"] = reg
+        return out
 
     def count_on() -> int:
         return ev.count(1)
@@ -339,9 +390,14 @@ def solve(
         return False
 
     def propagate(
-        trail: List[int], allow_lookahead: bool = True, record_events: bool = True
+        trail: List[int],
+        allow_lookahead: bool = True,
+        record_events: bool = True,
+        lookahead_depth: Optional[int] = None,
     ) -> Tuple[bool, List[Tuple[int, int, str, Optional[Dict[str, Any]], int]], str]:
         events: List[Tuple[int, int, str, Optional[Dict[str, Any]], int]] = []
+        if lookahead_depth is None:
+            lookahead_depth = 2 if allow_lookahead else 0
 
         def force(ei: int, val: int, reason: str) -> Optional[bool]:
             if ev[ei] == val:
@@ -358,65 +414,347 @@ def solve(
         while changed:
             changed = False
 
-            # 1. Face clues
+            # === OBVIOUS STATES (each rule repeats until miss, then restarts from Rule 1) ===
+            # 1. ON quota filled -> OFF the rest
+            while True:
+                step_hit = False
+                for fi, f in enumerate(faces):
+                    cl = f["clue"]
+                    if cl is None:
+                        continue
+                    fe = f["edges"]
+                    ones = sum(1 for ei in fe if ev[ei] == 1)
+                    unk = sum(1 for ei in fe if ev[ei] == 0)
+                    if ones > cl:
+                        return False, events, f"Face {fi + 1}={cl} exceeded ({ones} ON)"
+                    if ones + unk < cl:
+                        return False, events, f"Face {fi + 1}={cl} starved ({ones + unk} possible)"
+                    if unk > 0 and ones == cl:
+                        for ei in fe:
+                            if ev[ei] == 0:
+                                rf = force(ei, -1, f"{cl}-clue on Face {fi + 1} satisfied -> remaining OFF")
+                                if rf is None: return False, events, "Contradiction"
+                                if rf:
+                                    step_hit = True
+                if not step_hit:
+                    break
+
+            # 2. OFF quota filled -> ON the rest
+            while True:
+                step_hit = False
+                for fi, f in enumerate(faces):
+                    cl = f["clue"]
+                    if cl is None:
+                        continue
+                    fe = f["edges"]
+                    ones = sum(1 for ei in fe if ev[ei] == 1)
+                    unk = sum(1 for ei in fe if ev[ei] == 0)
+                    if unk > 0 and ones + unk == cl:
+                        for ei in fe:
+                            if ev[ei] == 0:
+                                rf = force(ei, 1, f"{cl}-clue on Face {fi + 1} needs all {unk} open edges -> ON")
+                                if rf is None: return False, events, "Contradiction"
+                                if rf:
+                                    step_hit = True
+                                    changed = True
+                if not step_hit:
+                    break
+            if changed:
+                continue
+
+            # 3. Corner vertex (degree 2 ON) turns all other edges OFF
+            while True:
+                step_hit = False
+                for vi in range(n_v):
+                    ve = v_edges[vi]
+                    ones = sum(1 for ei in ve if ev[ei] == 1)
+                    unk = sum(1 for ei in ve if ev[ei] == 0)
+                    if ones > 2:
+                        return False, events, f"Vertex {vi} degree {ones} > 2"
+                    if unk == 0 and ones == 1:
+                        return False, events, f"Vertex {vi} dead-end (degree 1)"
+                    if unk > 0 and ones == 2:
+                        for ei in ve:
+                            if ev[ei] == 0:
+                                rf = force(ei, -1, f"Vertex {vi} already has 2 ON edges -> remaining OFF")
+                                if rf is None: return False, events, "Contradiction"
+                                if rf:
+                                    step_hit = True
+                                    changed = True
+                if not step_hit:
+                    break
+            if changed:
+                continue
+
+            # 4. Vertex = 1 open edge (isolated -> OFF; degree-1 -> ON)
+            while True:
+                step_hit = False
+                for vi in range(n_v):
+                    ve = v_edges[vi]
+                    ones = sum(1 for ei in ve if ev[ei] == 1)
+                    unk = sum(1 for ei in ve if ev[ei] == 0)
+                    if unk == 1:
+                        if ones == 0:
+                            for ei in ve:
+                                if ev[ei] == 0:
+                                    rf = force(ei, -1, f"Dead-end vertex {vi} has only 1 open edge -> OFF")
+                                    if rf is None: return False, events, "Contradiction"
+                                    if rf:
+                                        step_hit = True
+                                        changed = True
+                        elif ones == 1:
+                            for ei in ve:
+                                if ev[ei] == 0:
+                                    rf = force(ei, 1, f"Loop extension at vertex {vi} -> ON")
+                                    if rf is None: return False, events, "Contradiction"
+                                    if rf:
+                                        step_hit = True
+                                        changed = True
+                if not step_hit:
+                    break
+            if changed:
+                continue
+
+            # === LOCAL STATIC PATTERNS (Corners) ===
+            for fi, f in enumerate(faces):
+                cl = f["clue"]
+                if cl is None or cl == 0:
+                    continue
+                n_sides = len(f["edges"])
+                f_set = set(f["edges"])
+                for vi in f["verts"]:
+                    if len(v_edges[vi]) == 2:
+                        in_es = [ei for ei in v_edges[vi] if ei in f_set]
+                        if len(in_es) == 2:
+                            if cl >= n_sides - 1:
+                                for ei in in_es:
+                                    rf = force(ei, 1, f"Corner {cl} on Face {fi + 1} -> E{ei} ON")
+                                    if rf is None: return False, events, f"Corner {cl} contradiction on Face {fi + 1}"
+                                    if rf: changed = True
+                            elif cl == 1:
+                                for ei in in_es:
+                                    rf = force(ei, -1, f"Corner 1 on Face {fi + 1} -> E{ei} OFF")
+                                    if rf is None: return False, events, f"Corner 1 contradiction on Face {fi + 1}"
+                                    if rf: changed = True
+                            elif n_sides == 4 and cl == 2:
+                                for ce in in_es:
+                                    u, v = edges[ce]
+                                    ov = v if u == vi else u
+                                    if len(v_edges[ov]) == 3:
+                                        for xe in v_edges[ov]:
+                                            if xe not in f_set and ev[xe] == 0:
+                                                rf = force(xe, 1, f"Corner 2 on Face {fi + 1} -> E{xe} ON")
+                                                if rf is None: return False, events, f"Corner 2 contradiction on Face {fi + 1}"
+                                                if rf: changed = True
+            if changed:
+                continue
+
+            # === IDENT (silent rules: Chains + Disconnected Face-Color Clusters) ===
+            uf_p = list(range(ext_node + 1))
+            uf_w = [0] * (ext_node + 1)
+
+            def uf_find(x: int) -> Tuple[int, int]:
+                p = 0
+                while uf_p[x] != x:
+                    p ^= uf_w[x]
+                    x = uf_p[x]
+                return x, p
+
+            def uf_union(u: int, v: int, w: int) -> bool:
+                ru, pu = uf_find(u)
+                rv, pv = uf_find(v)
+                if ru == rv:
+                    return (pu ^ pv) == w
+                uf_p[rv] = ru
+                uf_w[rv] = pu ^ pv ^ w
+                return True
+
+            for ei, val in enumerate(ev):
+                if val != 0:
+                    fa, fb = edge_faces[ei]
+                    if not uf_union(fa, fb, 1 if val == 1 else 0):
+                        return False, events, f"Inside/Outside parity contradiction at E{ei}"
+
+            # Ident 1: Pure Vertex Chains (unk == 2 with ones == 0 -> all ON or all OFF together)
+            e_parent: Dict[int, int] = {}
+
+            def e_find(x: int) -> int:
+                if x not in e_parent:
+                    e_parent[x] = x
+                    return x
+                cur = x
+                while e_parent[cur] != cur:
+                    cur = e_parent[cur]
+                return cur
+
+            def e_union(u: int, v_e: int) -> None:
+                ru = e_find(u)
+                rv = e_find(v_e)
+                if ru != rv:
+                    e_parent[rv] = ru
+
+            for vi in range(n_v):
+                unk_v = [ei for ei in v_edges[vi] if ev[ei] == 0]
+                if len(unk_v) == 2:
+                    ones_v = sum(1 for ei in v_edges[vi] if ev[ei] == 1)
+                    if ones_v == 0:
+                        e_union(unk_v[0], unk_v[1])
+
+            def force_chain(targets: List[Tuple[int, int]], reason_prefix: str) -> Optional[bool]:
+                nonlocal changed
+                comp_map: Dict[int, List[int]] = {}
+                for ei_u in range(n_e):
+                    if ev[ei_u] == 0:
+                        comp_map.setdefault(e_find(ei_u), []).append(ei_u)
+                todo: List[Tuple[int, int]] = []
+                seen_e: set[int] = set()
+                for edge, val in targets:
+                    if edge in seen_e:
+                        continue
+                    re = e_find(edge)
+                    for ce in comp_map.get(re, [edge]):
+                        if ce not in seen_e:
+                            seen_e.add(ce)
+                            todo.append((ce, val))
+                for ei_t, val in todo:
+                    lbl = "ON" if val == 1 else "OFF"
+                    rf = force(ei_t, val, f"{reason_prefix} -> E{ei_t} {lbl}")
+                    if rf is None:
+                        return None
+                    if rf:
+                        changed = True
+                return True
+
+            # Ident 2: Per-face coupled groups (chains + disconnected face-color clusters)
+            def face_coupled_info(fi: int, f_edges: List[int]) -> Tuple[
+                Dict[Any, List[int]],
+                List[Tuple[int, int]],
+            ]:
+                unk_es = [ei for ei in f_edges if ev[ei] == 0]
+                same_groups: Dict[Any, List[int]] = {}
+                opp_pairs: List[Tuple[int, int]] = []
+                for ei in unk_es:
+                    same_groups.setdefault(("ch", e_find(ei)), []).append(ei)
+                by_face_root: Dict[int, Tuple[List[int], List[int]]] = {}
+                for ei in unk_es:
+                    fa, fb = edge_faces[ei]
+                    nb = fb if fa == fi else fa
+                    rn, pn = uf_find(nb)
+                    same_groups.setdefault(("fc", rn, pn), []).append(ei)
+                    fg0, fg1 = by_face_root.setdefault(rn, ([], []))
+                    (fg1 if pn == 1 else fg0).append(ei)
+                for fg0, fg1 in by_face_root.values():
+                    for a, b in zip(fg0, fg1):
+                        opp_pairs.append((a, b))
+                return same_groups, opp_pairs
+
+            # === LOGICAL STATES (each rule repeats/restarts from Rule 1 on hit) ===
+            # 1. When a vertex Chain would starve any cell if OFF, set it ON
             for fi, f in enumerate(faces):
                 cl = f["clue"]
                 if cl is None:
                     continue
-                fe = f["edges"]
-                ones = sum(1 for ei in fe if ev[ei] == 1)
-                unk = sum(1 for ei in fe if ev[ei] == 0)
-                if ones > cl:
-                    return False, events, f"Face {fi + 1}={cl} exceeded ({ones} ON)"
-                if ones + unk < cl:
-                    return False, events, f"Face {fi + 1}={cl} starved ({ones + unk} possible)"
-                if unk > 0:
-                    if ones == cl:
-                        for ei in fe:
-                            if ev[ei] == 0:
-                                rf = force(ei, -1, f"Face {fi + 1}={cl} satisfied -> E{ei} OFF")
-                                if rf is None: return False, events, "Contradiction"
-                                if rf: changed = True
-                    elif ones + unk == cl:
-                        for ei in fe:
-                            if ev[ei] == 0:
-                                rf = force(ei, 1, f"Face {fi + 1}={cl} needs {unk} -> E{ei} ON")
-                                if rf is None: return False, events, "Contradiction"
-                                if rf: changed = True
-
-            # 2. Vertex degree rules
-            for vi in range(n_v):
-                ve = v_edges[vi]
-                ones = sum(1 for ei in ve if ev[ei] == 1)
-                unk = sum(1 for ei in ve if ev[ei] == 0)
-                if ones > 2:
-                    return False, events, f"Vertex {vi} degree {ones} > 2"
-                if unk == 0 and ones == 1:
-                    return False, events, f"Vertex {vi} dead-end (degree 1)"
-                if unk > 0:
-                    if ones == 2:
-                        for ei in ve:
-                            if ev[ei] == 0:
-                                rf = force(ei, -1, f"Vertex {vi} degree 2 -> E{ei} OFF")
-                                if rf is None: return False, events, "Contradiction"
-                                if rf: changed = True
-                    elif ones == 1 and unk == 1:
-                        for ei in ve:
-                            if ev[ei] == 0:
-                                rf = force(ei, 1, f"Vertex {vi} degree 1 with 1 open -> E{ei} ON")
-                                if rf is None: return False, events, "Contradiction"
-                                if rf: changed = True
-                    elif ones == 0 and unk == 1:
-                        for ei in ve:
-                            if ev[ei] == 0:
-                                rf = force(ei, -1, f"Vertex {vi} isolated (1 open) -> E{ei} OFF")
-                                if rf is None: return False, events, "Contradiction"
-                                if rf: changed = True
-
+                ones_f = sum(1 for ei in f["edges"] if ev[ei] == 1)
+                unk_es = [ei for ei in f["edges"] if ev[ei] == 0]
+                unk_cnt = len(unk_es)
+                if unk_cnt < 2:
+                    continue
+                rem = cl - ones_f
+                same_groups, _ = face_coupled_info(fi, f["edges"])
+                for gkey, same_es in same_groups.items():
+                    if gkey[0] != "ch":
+                        continue
+                    k_same = len(same_es)
+                    if k_same >= 2 and unk_cnt - rem < k_same:
+                        if force_chain([(ei, 1) for ei in same_es], f"Chain on Face {fi + 1}={cl} (starves if OFF)") is None:
+                            return False, events, "Chain contradiction"
+                        break
+                if changed:
+                    break
             if changed:
                 continue
 
-            # 2b. Generalized (n-1) Umbrella, 1-Bite/Quota, and Adjacent (n-1)-(n-1)
+            # 2. When a vertex Chain would oversaturate any cell if ON, set it OFF
+            for fi, f in enumerate(faces):
+                cl = f["clue"]
+                if cl is None:
+                    continue
+                ones_f = sum(1 for ei in f["edges"] if ev[ei] == 1)
+                unk_es = [ei for ei in f["edges"] if ev[ei] == 0]
+                if len(unk_es) < 2:
+                    continue
+                rem = cl - ones_f
+                same_groups, _ = face_coupled_info(fi, f["edges"])
+                for gkey, same_es in same_groups.items():
+                    if gkey[0] != "ch":
+                        continue
+                    k_same = len(same_es)
+                    if k_same >= 2 and rem < k_same:
+                        if force_chain([(ei, -1) for ei in same_es], f"Chain on Face {fi + 1}={cl} (oversaturates if ON)") is None:
+                            return False, events, "Chain contradiction"
+                        break
+                if changed:
+                    break
+            if changed:
+                continue
+
+            # 3. Adjacent (n-1)-(n-1), Diagonal (n-1)-(n-1) on deg-4 vertices, Umbrella, Bite, Quota, 2-Symmetry
+
+            if n_f > 2:
+                for ei, (fa, fb) in enumerate(edge_faces):
+                    if fa >= n_f or fb >= n_f:
+                        continue
+                    ca, cb = faces[fa]["clue"], faces[fb]["clue"]
+                    if ca is None or cb is None:
+                        continue
+                    if ca == len(faces[fa]["edges"]) - 1 and cb == len(faces[fb]["edges"]) - 1:
+                        rf = force(ei, 1, f"Adjacent {ca}-{cb} shared edge -> E{ei} ON")
+                        if rf is None: return False, events, f"Adjacent {ca}-{cb} contradiction"
+                        if rf: changed = True
+                        u, v = edges[ei]
+                        ab_set = set(faces[fa]["edges"]) | set(faces[fb]["edges"])
+                        for vi in (u, v):
+                            for xe in v_edges[vi]:
+                                if xe not in ab_set and ev[xe] == 0:
+                                    rf = force(xe, -1, f"Adjacent {ca}-{cb} wing -> E{xe} OFF")
+                                    if rf is None: return False, events, f"Adjacent {ca}-{cb} wing contradiction"
+                                    if rf: changed = True
+            if changed:
+                continue
+
+            # Diagonal (n-1)-(n-1) on degree-4 vertices
+            v_faces: Dict[int, List[int]] = {}
+            for fi_v, fv in enumerate(faces):
+                if fv["clue"] is not None and fv["clue"] == len(fv["edges"]) - 1:
+                    for vi in fv["verts"]:
+                        if len(v_edges[vi]) == 4:
+                            v_faces.setdefault(vi, []).append(fi_v)
+            for vi, f_list in v_faces.items():
+                if len(f_list) < 2:
+                    continue
+                ve_set = set(v_edges[vi])
+                for i_a in range(len(f_list)):
+                    fa = f_list[i_a]
+                    fa_ve = set(faces[fa]["edges"]) & ve_set
+                    for i_b in range(i_a + 1, len(f_list)):
+                        fb = f_list[i_b]
+                        fb_ve = set(faces[fb]["edges"]) & ve_set
+                        if len(fa_ve) == 2 and len(fb_ve) == 2 and not (fa_ve & fb_ve):
+                            ca, cb = faces[fa]["clue"], faces[fb]["clue"]
+                            for ei in faces[fa]["edges"]:
+                                if ei not in fa_ve and ev[ei] == 0:
+                                    rf = force(ei, 1, f"Diagonal {ca}-{cb} at V{vi} -> E{ei} ON")
+                                    if rf is None: return False, events, f"Diagonal {ca}-{cb} contradiction"
+                                    if rf: changed = True
+                            for ei in faces[fb]["edges"]:
+                                if ei not in fb_ve and ev[ei] == 0:
+                                    rf = force(ei, 1, f"Diagonal {ca}-{cb} at V{vi} -> E{ei} ON")
+                                    if rf is None: return False, events, f"Diagonal {ca}-{cb} contradiction"
+                                    if rf: changed = True
+            if changed:
+                continue
+
+            # Generalized (n-1) Umbrella, Corner-Entry Quota, 1-Bite, and 2-Symmetry
             for fi, f in enumerate(faces):
                 cl = f["clue"]
                 if cl is None:
@@ -444,9 +782,6 @@ def solve(
                                 rf = force(ei, 1, f"{n_sides - 1}-Isolated Vertex {vi} on Face {fi + 1} -> E{ei} ON")
                                 if rf is None: return False, events, "Isolated vertex contradiction"
                                 if rf: changed = True
-                # Unified Corner-Entry Quota (for any cell & any clue):
-                # If a corner has 1 external ON and all other external edges OFF while both inner edges are open,
-                # that corner pair contributes exactly 1 ON and 1 OFF to this cell!
                 for vi in f["verts"]:
                     ext_es = [ei for ei in v_edges[vi] if ei not in f_set]
                     in_es = [ei for ei in v_edges[vi] if ei in f_set]
@@ -495,7 +830,6 @@ def solve(
                         ext_on = sum(1 for ei in ext_es if ev[ei] == 1)
                         ext_off = sum(1 for ei in ext_es if ev[ei] == -1)
 
-                        # Isolated corner on 2: pair its 2 inner edges
                         if ext_off == len(ext_es):
                             if any(ev[ei] == 1 for ei in in_es):
                                 for ei in in_es:
@@ -512,7 +846,6 @@ def solve(
                                     if rf is None: return False, events, "2-Corner contradiction"
                                     if rf: changed = True
 
-                        # Lone stem entering corner (or 1 ON + 1 OFF on inner edges) -> opposite corner contributes 1 & relays!
                         in_on = sum(1 for ei in in_es if ev[ei] == 1)
                         in_off = sum(1 for ei in in_es if ev[ei] == -1)
                         if (ext_on == 1 and ext_on + ext_off == len(ext_es)) or (in_on == 1 and in_off == 1):
@@ -531,42 +864,84 @@ def solve(
                                     if rf is None: return False, events, "2-Symmetry contradiction"
                                     if rf: changed = True
 
-                        # Any external ON edge touching a 2 whose opposite corner is isolated pushes opposite corner ON
                         if ext_on >= 1 and all(ev[ei] == -1 for ei in opp_ext):
                             for ei in opp_in:
                                 rf = force(ei, 1, f"2-Corner Push on Face {fi + 1} -> E{ei} ON")
                                 if rf is None: return False, events, "2-Corner Push contradiction"
                                 if rf: changed = True
-
             if changed:
                 continue
 
-            # 3. Inside/Outside (Jordan Curve 2-Color Parity)
-            uf_p = list(range(ext_node + 1))
-            uf_w = [0] * (ext_node + 1)
+            # 4a. Same-side face-cluster coupling (A|B same-color neighbors on face)
+            for fi, f in enumerate(faces):
+                cl = f["clue"]
+                if cl is None:
+                    continue
+                ones_f = sum(1 for ei in f["edges"] if ev[ei] == 1)
+                unk_es = [ei for ei in f["edges"] if ev[ei] == 0]
+                unk_cnt = len(unk_es)
+                if unk_cnt < 2:
+                    continue
+                rem = cl - ones_f
+                same_groups, _ = face_coupled_info(fi, f["edges"])
+                for gkey, same_es in same_groups.items():
+                    if gkey[0] != "fc":
+                        continue
+                    k_same = len(same_es)
+                    if k_same >= 2:
+                        if rem < k_same:
+                            if force_chain([(ei, -1) for ei in same_es], f"Same-side coupled on Face {fi + 1}={cl}") is None:
+                                return False, events, "Coupled edges contradiction"
+                            break
+                        elif unk_cnt - rem < k_same:
+                            if force_chain([(ei, 1) for ei in same_es], f"Same-side coupled on Face {fi + 1}={cl}") is None:
+                                return False, events, "Coupled edges contradiction"
+                            break
+                if changed:
+                    break
+            if changed:
+                continue
 
-            def uf_find(x: int) -> Tuple[int, int]:
-                p = 0
-                while uf_p[x] != x:
-                    p ^= uf_w[x]
-                    x = uf_p[x]
-                return x, p
+            # 4b. Opposite-coupled pair quota on cells (1 ON + 1 OFF per pair -> force remaining)
+            for fi, f in enumerate(faces):
+                cl = f["clue"]
+                if cl is None:
+                    continue
+                ones_f = sum(1 for ei in f["edges"] if ev[ei] == 1)
+                unk_es = [ei for ei in f["edges"] if ev[ei] == 0]
+                if len(unk_es) < 2:
+                    continue
+                rem = cl - ones_f
+                _, opp_pairs = face_coupled_info(fi, f["edges"])
+                if opp_pairs:
+                    paired_set: set[int] = set()
+                    pair_labels: List[str] = []
+                    used_pairs = 0
+                    for a, b in opp_pairs:
+                        if a not in paired_set and b not in paired_set:
+                            paired_set.add(a)
+                            paired_set.add(b)
+                            used_pairs += 1
+                            pair_labels.append(f"E{a}/E{b}")
+                    unaccounted = [ei for ei in unk_es if ei not in paired_set]
+                    rem_left = rem - used_pairs
+                    unk_left = len(unaccounted)
+                    if rem_left < 0 or rem_left > unk_left:
+                        return False, events, f"Opposite-pair contradiction on Face {fi + 1}={cl}"
+                    if unk_left > 0:
+                        plbl = ", ".join(pair_labels)
+                        if rem_left == 0:
+                            if force_chain([(ei, -1) for ei in unaccounted], f"Opposite pair ({plbl}) on Face {fi + 1}={cl}") is None:
+                                return False, events, "Opposite-pair contradiction"
+                            break
+                        elif rem_left == unk_left:
+                            if force_chain([(ei, 1) for ei in unaccounted], f"Opposite pair ({plbl}) on Face {fi + 1}={cl}") is None:
+                                return False, events, "Opposite-pair contradiction"
+                            break
+            if changed:
+                continue
 
-            def uf_union(u: int, v: int, w: int) -> bool:
-                ru, pu = uf_find(u)
-                rv, pv = uf_find(v)
-                if ru == rv:
-                    return (pu ^ pv) == w
-                uf_p[rv] = ru
-                uf_w[rv] = pu ^ pv ^ w
-                return True
-
-            for ei, val in enumerate(ev):
-                if val != 0:
-                    fa, fb = edge_faces[ei]
-                    if not uf_union(fa, fb, 1 if val == 1 else 0):
-                        return False, events, f"Inside/Outside parity contradiction at E{ei}"
-
+            # 4b. Inside/Outside 2-Color Parity (edge between same face cluster is forced)
             for ei, val in enumerate(ev):
                 if val == 0:
                     fa, fb = edge_faces[ei]
@@ -578,67 +953,10 @@ def solve(
                         rf = force(ei, nv, f"Inside/Outside parity -> E{ei} {lbl}")
                         if rf is None: return False, events, "Inside/Outside parity contradiction"
                         if rf: changed = True
+            if changed:
+                continue
 
-            # 3b. A|B Opposite-Parity Pair & Same-Color Neighbor Coupling on cell quotas
-            for fi, f in enumerate(faces):
-                cl = f["clue"]
-                if cl is None:
-                    continue
-                n_sides = len(f["edges"])
-                ones_f = sum(1 for ei in f["edges"] if ev[ei] == 1)
-                unk_es = [ei for ei in f["edges"] if ev[ei] == 0]
-                if len(unk_es) < 2:
-                    continue
-                rem = cl - ones_f
-                unk_cnt = len(unk_es)
-
-                by_color: Dict[Tuple[int, int], List[int]] = {}
-                seen_pair: Dict[int, List[Tuple[int, int]]] = {}
-                opp_pair: Optional[Tuple[int, int]] = None
-                for ei in unk_es:
-                    fa, fb = edge_faces[ei]
-                    nb = fb if fa == fi else fa
-                    rn, pn = uf_find(nb)
-                    by_color.setdefault((rn, pn), []).append(ei)
-                    lst = seen_pair.setdefault(rn, [])
-                    if opp_pair is None:
-                        for oei, op in lst:
-                            if op != pn:
-                                opp_pair = (oei, ei)
-                                break
-                    lst.append((ei, pn))
-
-                # Same-color coupling: all edges to same-color neighbors must be all ON or all OFF
-                for same_es in by_color.values():
-                    k_same = len(same_es)
-                    if k_same >= 2:
-                        if rem < k_same:
-                            for ei in same_es:
-                                rf = force(ei, -1, f"Same-color coupling on Face {fi + 1}={cl} -> E{ei} OFF")
-                                if rf is None: return False, events, "Same-color coupling contradiction"
-                                if rf: changed = True
-                        elif unk_cnt - rem < k_same:
-                            for ei in same_es:
-                                rf = force(ei, 1, f"Same-color coupling on Face {fi + 1}={cl} -> E{ei} ON")
-                                if rf is None: return False, events, "Same-color coupling contradiction"
-                                if rf: changed = True
-
-                # Opposite-color pair contributes 1 ON + 1 OFF
-                if opp_pair is not None and unk_cnt > 2:
-                    if rem == 1:
-                        for ei in unk_es:
-                            if ei not in opp_pair and ev[ei] == 0:
-                                rf = force(ei, -1, f"A|B parity pair on Face {fi + 1}={cl} -> E{ei} OFF")
-                                if rf is None: return False, events, "A|B parity pair contradiction"
-                                if rf: changed = True
-                    elif unk_cnt - rem == 1:
-                        for ei in unk_es:
-                            if ei not in opp_pair and ev[ei] == 0:
-                                rf = force(ei, 1, f"A|B parity pair on Face {fi + 1}={cl} -> E{ei} ON")
-                                if rf is None: return False, events, "A|B parity pair contradiction"
-                                if rf: changed = True
-
-            # 4. Pangea (No-Islands + A|B + Connecting Rivers Cut-Vertex)
+            # 4. Connected rivers (Isle / Sea Connectivity: Pangea A|B, Cut-Vertices)
             pass_adj: List[List[Tuple[int, int]]] = [[] for _ in range(ext_node + 1)]
             for ei, val in enumerate(ev):
                 if val != 1:
@@ -795,46 +1113,10 @@ def solve(
                             rf = force(ei, nv, f"Pangea cut -> E{ei} {lbl}")
                             if rf is None: return False, events, "Pangea parity contradiction"
                             if rf: changed = True
+            if changed:
+                continue
 
-            # 5. Cycle-Bridge Elimination on (!= -1) vertex graph
-            v_adj: List[List[Tuple[int, int]]] = [[] for _ in range(n_v)]
-            for ei, val in enumerate(ev):
-                if val != -1:
-                    u, v = edges[ei]
-                    v_adj[u].append((v, ei))
-                    v_adj[v].append((u, ei))
-            vd = [-1] * n_v
-            vl = [0] * n_v
-            vt = [0]
-            c_bridges: List[int] = []
-
-            def t_cycle(u: int, pei: int) -> None:
-                vd[u] = vl[u] = vt[0]
-                vt[0] += 1
-                for nb, cei in v_adj[u]:
-                    if cei == pei:
-                        continue
-                    if vd[nb] == -1:
-                        t_cycle(nb, cei)
-                        vl[u] = min(vl[u], vl[nb])
-                        if vl[nb] > vd[u]:
-                            c_bridges.append(cei)
-                    else:
-                        vl[u] = min(vl[u], vd[nb])
-
-            for sv in range(n_v):
-                if vd[sv] == -1 and v_adj[sv]:
-                    t_cycle(sv, -1)
-
-            for ei in c_bridges:
-                if ev[ei] == 1:
-                    return False, events, f"Stranded bridge ON edge E{ei}"
-                if ev[ei] == 0:
-                    rf = force(ei, -1, f"Stranded bridge -> E{ei} OFF")
-                    if rf is None: return False, events, "Stranded bridge contradiction"
-                    if rf: changed = True
-
-            # 6. Premature Loop Avoidance
+            # 5. Premature loop closure
             adj_on: Dict[int, List[int]] = {}
             tot_on = 0
             for ei, val in enumerate(ev):
@@ -875,12 +1157,56 @@ def solve(
                                 rf = force(ei, -1, f"Avoid premature loop -> E{ei} OFF")
                                 if rf is None: return False, events, "Premature loop contradiction"
                                 if rf: changed = True
+            if changed:
+                continue
+
+            # === COMPLEX STATES (restarts from the top on hit) ===
+            # Cycle-Bridge Elimination on (!= -1) vertex graph
+            v_adj: List[List[Tuple[int, int]]] = [[] for _ in range(n_v)]
+            for ei, val in enumerate(ev):
+                if val != -1:
+                    u, v = edges[ei]
+                    v_adj[u].append((v, ei))
+                    v_adj[v].append((u, ei))
+            vd = [-1] * n_v
+            vl = [0] * n_v
+            vt = [0]
+            c_bridges: List[int] = []
+
+            def t_cycle(u: int, pei: int) -> None:
+                vd[u] = vl[u] = vt[0]
+                vt[0] += 1
+                for nb, cei in v_adj[u]:
+                    if cei == pei:
+                        continue
+                    if vd[nb] == -1:
+                        t_cycle(nb, cei)
+                        vl[u] = min(vl[u], vl[nb])
+                        if vl[nb] > vd[u]:
+                            c_bridges.append(cei)
+                    else:
+                        vl[u] = min(vl[u], vd[nb])
+
+            for sv in range(n_v):
+                if vd[sv] == -1 and v_adj[sv]:
+                    t_cycle(sv, -1)
+
+            for ei in c_bridges:
+                if ev[ei] == 1:
+                    return False, events, f"Stranded bridge ON edge E{ei}"
+                if ev[ei] == 0:
+                    rf = force(ei, -1, f"Stranded bridge -> E{ei} OFF")
+                    if rf is None: return False, events, "Stranded bridge contradiction"
+                    if rf: changed = True
+            if changed:
+                continue
 
         if has_premature_loop():
             return False, events, "Premature closed loop detected"
 
-        if allow_lookahead:
-            while True:
+        # === LOOK AHEAD (1-ply) & LOOK AHEAD 2 (2-ply) ===
+        if lookahead_depth >= 1:
+            for ply in range(1, lookahead_depth + 1):
                 if should_abort():
                     return True, events, ""
                 cands: List[Tuple[int, int]] = []
@@ -894,7 +1220,6 @@ def solve(
                             pr += 2
                         cands.append((-pr, ei))
                 cands.sort()
-                forced_any = False
                 for _, ei in cands:
                     if should_abort():
                         return True, events, ""
@@ -905,7 +1230,7 @@ def solve(
                     for tv in (1, -1):
                         tmp: List[int] = [ei]
                         ev[ei] = tv
-                        tok, _, terr = propagate(tmp, allow_lookahead=False, record_events=False)
+                        tok, _, terr = propagate(tmp, allow_lookahead=False, record_events=False, lookahead_depth=ply - 1)
                         for te in tmp:
                             ev[te] = 0
                         if tok:
@@ -913,22 +1238,20 @@ def solve(
                         else:
                             fail_reasons[tv] = terr
                     if not ok_vals:
-                        return False, events, f"1-ply contradiction on E{ei}"
+                        return False, events, f"{ply}-ply contradiction on E{ei}"
                     if len(ok_vals) == 1:
                         wv = ok_vals[0]
                         lose_lbl = "OFF" if wv == 1 else "ON"
                         win_lbl = "ON" if wv == 1 else "OFF"
-                        rf = force(ei, wv, f"Lookahead (E{ei}={lose_lbl} -> {fail_reasons[-wv]}) -> {win_lbl}")
-                        if rf is None: return False, events, "Lookahead contradiction"
+                        tag = "Lookahead" if ply == 1 else "Lookahead 2"
+                        rf = force(ei, wv, f"{tag} (E{ei}={lose_lbl} -> {fail_reasons[-wv]}) -> {win_lbl}")
+                        if rf is None: return False, events, f"{tag} contradiction"
                         if rf:
-                            sok, sev, serr = propagate(trail, allow_lookahead=False, record_events=True)
+                            sok, sev, serr = propagate(trail, allow_lookahead=True, record_events=True, lookahead_depth=lookahead_depth)
                             events.extend(sev)
                             if not sok:
                                 return False, events, serr
-                            forced_any = True
-                            break
-                if not forced_any:
-                    break
+                            return True, events, ""
 
         return True, events, ""
 
@@ -951,7 +1274,7 @@ def solve(
     def group_events(
         raw: List[Tuple[int, int, str, Optional[Dict[str, Any]], int]]
     ) -> List[Tuple[List[int], str, Dict[str, Any], int]]:
-        """Group consecutive deductions from the same local rule firing into a single step."""
+        """Group consecutive deductions from the same local rule, forced chain, or coupled-edge component into a single step."""
         no_group = {"Inside/Outside parity", "Stranded bridge", "Avoid premature loop", "Pangea cut"}
         grouped: List[Tuple[List[int], str, Dict[str, Any], int]] = []
         cur_key: Optional[str] = None
@@ -963,24 +1286,45 @@ def solve(
         for ei, ev_val, reason, ev_snap, ev_seg in raw:
             prefix = reason.split(" -> ")[0]
             can_group = prefix not in no_group
-            lbl = f"E{ei} {'ON' if ev_val == 1 else 'OFF'}"
-            if can_group and cur_key == prefix:
+            if can_group:
+                if prefix.startswith("Loop extension at"):
+                    gkey: Optional[str] = "Loop extension"
+                elif prefix.startswith("Dead-end vertex"):
+                    gkey = "Dead-end trim"
+                elif prefix.startswith("Coupled edges"):
+                    gkey = "Coupled chain"
+                else:
+                    gkey = prefix
+            else:
+                gkey = None
+            lbl = "ON" if ev_val == 1 else "OFF"
+            if can_group and cur_key == gkey:
                 cur_eids.append(ei)
                 cur_labels.append(lbl)
                 cur_snap = ev_snap or snap()
                 cur_seg = ev_seg
             else:
                 if cur_eids:
-                    desc = f"{cur_key} -> {', '.join(cur_labels)}" if (cur_key and len(cur_eids) > 1) else cur_first_reason
+                    if cur_key in ("Loop extension", "Dead-end trim") and len(cur_eids) > 1:
+                        desc = f"{cur_key}: {len(cur_eids)} edges {cur_labels[0]}"
+                    elif cur_key and len(cur_eids) > 1:
+                        desc = f"{cur_key} ({len(cur_eids)} edges {cur_labels[0]})"
+                    else:
+                        desc = cur_first_reason
                     grouped.append((cur_eids, desc, cur_snap, cur_seg))
-                cur_key = prefix if can_group else None
+                cur_key = gkey
                 cur_first_reason = reason
                 cur_eids = [ei]
                 cur_labels = [lbl]
                 cur_snap = ev_snap or snap()
                 cur_seg = ev_seg
         if cur_eids:
-            desc = f"{cur_key} -> {', '.join(cur_labels)}" if (cur_key and len(cur_eids) > 1) else cur_first_reason
+            if cur_key in ("Loop extension", "Dead-end trim") and len(cur_eids) > 1:
+                desc = f"{cur_key}: {len(cur_eids)} edges {cur_labels[0]}"
+            elif cur_key and len(cur_eids) > 1:
+                desc = f"{cur_key} ({len(cur_eids)} edges {cur_labels[0]})"
+            else:
+                desc = cur_first_reason
             grouped.append((cur_eids, desc, cur_snap, cur_seg))
         return grouped
 
@@ -1010,7 +1354,7 @@ def solve(
             prefix = "Deduction stalled -> " if not stalled else ""
             stalled = True
             yield ("explore", [nxt], f"{prefix}Branch E{nxt} = {lbl}", snap(), count_on())
-            ok, events, err = propagate(trail)
+            ok, events, err = propagate(trail, lookahead_depth=1)
             for eids_grp, creason, ev_snap, ev_seg in group_events(events):
                 yield ("deduce", eids_grp, creason, ev_snap, ev_seg)
             if ok:

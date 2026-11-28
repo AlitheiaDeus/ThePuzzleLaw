@@ -146,6 +146,15 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
   const edges = renderState?.edges || [];
   const faces = renderState?.faces || [];
   const edgeValues = renderState?.edge_values || [];
+  const faceRegions = renderState?.face_regions || null;
+  const REGION_COLORS = [
+    "rgba(56, 189, 248, 0.16)",  // 0: Sea (Outside)
+    "rgba(74, 222, 128, 0.24)",  // 1: Isle (Inside)
+    "rgba(251, 191, 36, 0.20)",  // 2: Cluster A
+    "rgba(192, 132, 252, 0.20)", // 3: Cluster B
+    "rgba(251, 113, 133, 0.20)", // 4: Cluster A2
+    "rgba(45, 212, 191, 0.20)",  // 5: Cluster B2
+  ];
 
   if (editable) {
     const bar = document.createElement("div");
@@ -253,7 +262,9 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
 
     const poly = document.createElementNS(ns, "polygon");
     poly.setAttribute("points", pts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" "));
-    poly.setAttribute("fill", "transparent");
+    const reg = faceRegions ? faceRegions[fi] : null;
+    const regFill = reg !== null && reg !== undefined ? (reg < 2 ? REGION_COLORS[reg] : REGION_COLORS[2 + ((reg - 2) % 4)]) : "transparent";
+    poly.setAttribute("fill", regFill);
     if (editable) {
       poly.style.cursor = "pointer";
       const cycleClue = (delta) => {

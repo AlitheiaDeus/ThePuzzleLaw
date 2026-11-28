@@ -652,4 +652,69 @@ def test_peg_solitaire_variants_and_diagnostics():
     assert steps[0]["type"] == "start"
 
 
+def test_block_escape_zero_indexed_undirected_portals_and_links():
+    entry = SOLVERS["block_escape"]
+
+    # Undirected 0-indexed portals (P0 <-> P0, P1 <-> P1) without A/B suffixes
+    zero_indexed = {
+        "terrain": (
+            "o P0 x o\n"
+            "P0 P1 x P1\n"
+            "o o  x T"
+        ),
+        "blocks": (
+            "t o o o\n"
+            "o o o o\n"
+            "o o o o"
+        ),
+        "chains": [],
+    }
+    res = run_solver_sync(entry, zero_indexed, {"search_mode": "bfs"})
+    assert res["ok"] is True
+    assert res["steps"][-1]["type"] == "solution"
+
+    # Explicit undirected portal_links between two distinct portal tokens (P0 <-> P1)
+    linked_across = {
+        "terrain": (
+            "o P0 x P1\n"
+            "o o  x T"
+        ),
+        "blocks": (
+            "t o o o\n"
+            "o o o o"
+        ),
+        "chains": [],
+        "portal_links": [["P0", "P1"]],
+    }
+    res_link = run_solver_sync(entry, linked_across, {"search_mode": "bfs"})
+    assert res_link["ok"] is True
+    assert res_link["steps"][-1]["type"] == "solution"
+
+
+def test_state_density_warning_thresholds():
+    from app.runner import evaluate_state_density
+
+    # Below threshold -> no warning
+    assert evaluate_state_density({"visited": 10_000, "depth": 4}, 2.0, 0) is None
+
+    # Yellow warning on high visited count
+    w1 = evaluate_state_density({"visited": 300_000, "depth": 8}, 4.0, 0)
+    assert w1 is not None
+    assert w1["level"] == "warn"
+    assert w1["level_num"] == 1
+
+    # Already warned at level 1 -> no duplicate yellow warning
+    assert evaluate_state_density({"visited": 400_000, "depth": 9}, 5.0, 1) is None
+
+    # Red critical warning on state explosion
+    w2 = evaluate_state_density({"visited": 1_600_000, "depth": 11}, 12.0, 1)
+    assert w2 is not None
+    assert w2["level"] == "critical"
+    assert w2["level_num"] == 2
+
+    # Already warned at level 2 -> no duplicate red warning
+    assert evaluate_state_density({"visited": 2_000_000, "depth": 12}, 40.0, 2) is None
+
+
+
 

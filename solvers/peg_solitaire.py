@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any, Callable, Dict, Generator, List, Optional, Tuple
 
 META: Dict[str, Any] = {
@@ -11,15 +12,20 @@ META: Dict[str, Any] = {
     "renderer": "grid",
     "description": (
         "Bitmask DFS solver with dead-end memoization for Peg Solitaire (Peg Jump) "
-        "on arbitrary or irregular grid shapes (0 = Void, 1 = Empty Hole, 2 = Peg)."
+        "on arbitrary or irregular grid shapes (blank = dead space, ○ = Empty Hole, ● = Peg)."
     ),
     "grid_meta": {
         "mode": "palette",
         "min_val": 0,
         "max_val": 2,
         "empty_val": 0,
+        "default_brush": 2,
+        "hide_empty_brush": True,
+        "toggle_empty": True,
+        "empty_is_void": True,
         "labels": {"0": "", "1": "○", "2": "●"},
-        "colors": {"0": "#16181c", "1": "#25292E", "2": "#E9C46A"},
+        "brush_labels": {"1": "○ Hole", "2": "● Peg"},
+        "colors": {"0": "transparent", "1": "#25292E", "2": "#E9C46A"},
         "editable": True,
         "resizable": True,
         "min_dim": 2,
@@ -131,16 +137,16 @@ def _build_jumps(
     return holes, coord_to_idx, [j for _, j in raw_jumps]
 
 
-def _search_solution(
+def _search_solution_iter(
     start_mask: int,
     start_pegs: int,
     goal_mask: Optional[int],
     jumps: List[Jump],
     should_abort: Callable[[], bool],
-) -> Tuple[Optional[List[Jump]], int, bool]:
-    """Iterative bitmask DFS with dead-end memoization.
+) -> Generator[Dict[str, Any], None, Tuple[Optional[List[Jump]], int, bool]]:
+    """Iterative bitmask DFS with dead-end memoization and periodic progress updates.
 
-    Returns (solution_jumps, nodes_visited, aborted).
+    Yields progress dicts every ~1s, and returns (solution_jumps, nodes_visited, aborted).
     """
     if start_pegs == 1:
         if goal_mask is None or (start_mask & goal_mask):
@@ -152,6 +158,7 @@ def _search_solution(
     stack: List[List[Any]] = [[start_mask, start_pegs, 0, None]]
     nodes = 0
     num_jumps = len(jumps)
+    last_report = time.monotonic()
 
     while stack:
         frame = stack[-1]
@@ -176,8 +183,18 @@ def _search_solution(
                 if nxt not in visited:
                     frame[2] = idx
                     nodes += 1
-                    if (nodes & 1023) == 0 and should_abort():
-                        return None, nodes, True
+                    if (nodes & 1023) == 0:
+                        if should_abort():
+                            return None, nodes, True
+                        now = time.monotonic()
+                        if now - last_report >= 1.0:
+                            last_report = now
+                            depth = len(stack)
+                            yield {
+                                "type": "progress",
+                                "desc": f"Searching Peg Solitaire... {nodes:,} states, depth {depth} ({pegs} pegs left)",
+                                "stats": {"visited": nodes, "depth": depth, "pegs_left": pegs},
+                            }
                     stack.append([nxt, pegs - 1, 0, jumps[idx - 1]])
                     found_next = True
                     break
@@ -279,7 +296,7 @@ def solve(
         }
         return
 
-    solution_jumps, nodes, aborted = _search_solution(
+    solution_jumps, nodes, aborted = yield from _search_solution_iter(
         start_mask, start_pegs, goal_mask, jumps, should_abort
     )
     if aborted:
