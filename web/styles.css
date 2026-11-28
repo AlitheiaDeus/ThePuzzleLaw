@@ -19,7 +19,7 @@
   --tile-shade: none;
   --grid-line: rgba(255, 255, 255, 0.16);
   --grid-line-faint: rgba(255, 255, 255, 0.06);
-  --be-wall-bg: #3d434c;
+  --be-wall-bg: #2b3038;
   --be-tile-edge: rgba(0, 0, 0, 0.72);
   --cube-chassis: var(--bg-main);
   --cube-chassis-border: var(--border);
@@ -66,7 +66,7 @@
   --tile-shade: radial-gradient(ellipse at 45% 42%, rgba(255, 255, 255, 0.08) 0%, transparent 58%, rgba(15, 20, 18, 0.48) 100%);
   --grid-line: rgba(234, 230, 223, 0.34);
   --grid-line-faint: rgba(234, 230, 223, 0.12);
-  --be-wall-bg: #27342F;
+  --be-wall-bg: #1a2420;
   --be-tile-edge: rgba(234, 230, 223, 0.72);
   --cube-chassis: #131B18;
   --cube-chassis-border: #556B62;
@@ -116,7 +116,7 @@
   --tile-shade: radial-gradient(circle at 26% 24%, rgba(255, 255, 255, 0.22) 0%, transparent 52%, rgba(33, 12, 45, 0.28) 100%);
   --grid-line: rgba(185, 167, 227, 0.26);
   --grid-line-faint: rgba(185, 167, 227, 0.09);
-  --be-wall-bg: #621D19;
+  --be-wall-bg: #461310;
   --be-tile-edge: rgba(33, 12, 45, 0.78);
   --cube-chassis: #210C2D;
   --cube-chassis-border: #8A5890;
@@ -164,7 +164,7 @@
   --tile-shade: var(--svg-slate-veins);
   --grid-line: rgba(218, 223, 221, 0.34);
   --grid-line-faint: rgba(218, 223, 221, 0.14);
-  --be-wall-bg: #65443D;
+  --be-wall-bg: #49302B;
   --be-tile-edge: rgba(20, 30, 42, 0.85);
   --cube-chassis: #34506C;
   --cube-chassis-border: #C09970;
@@ -204,7 +204,7 @@
   --tile-shade: linear-gradient(180deg, rgba(255, 240, 180, 0.14) 0%, transparent 45%, rgba(0, 0, 0, 0.25) 100%);
   --grid-line: rgba(166, 149, 136, 0.24);
   --grid-line-faint: rgba(166, 149, 136, 0.09);
-  --be-wall-bg: #261b15;
+  --be-wall-bg: #18110d;
   --be-tile-edge: #050404;
   --cube-chassis: #120E0D;
   --cube-chassis-border: #3a281e;
@@ -245,7 +245,7 @@
   --tile-shade: radial-gradient(ellipse at 32% 20%, rgba(253, 228, 225, 0.24) 0%, transparent 55%);
   --grid-line: rgba(203, 220, 244, 0.26);
   --grid-line-faint: rgba(203, 220, 244, 0.09);
-  --be-wall-bg: #2E183A;
+  --be-wall-bg: #1f1028;
   --be-tile-edge: #180C1E;
   --cube-chassis: #22112B;
   --cube-chassis-border: #6E4A7E;
@@ -868,7 +868,10 @@ textarea:focus {
 }
 
 .be-wall {
-  background: var(--be-wall-bg);
+  background-color: var(--be-wall-bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 5 L19 19 M19 5 L5 19' stroke='rgba(255,255,255,0.25)' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   box-shadow: var(--cell-shadow);

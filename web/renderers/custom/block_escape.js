@@ -277,14 +277,28 @@ function addIceDogEar(el, corner) {
 }
 
 function computeAnchorCells(rows, cols, getKey) {
-  const seen = new Set();
+  const visited = new Set();
   const anchors = new Set();
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
+      const startKey = `${r},${c}`;
+      if (visited.has(startKey)) continue;
       const k = getKey(r, c);
-      if (k !== null && !seen.has(k)) {
-        seen.add(k);
-        anchors.add(`${r},${c}`);
+      if (k === null) continue;
+      anchors.add(startKey);
+      visited.add(startKey);
+      const q = [[r, c]];
+      while (q.length > 0) {
+        const [cr, cc] = q.shift();
+        for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+          const nr = cr + dr;
+          const nc = cc + dc;
+          const nk = `${nr},${nc}`;
+          if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !visited.has(nk) && getKey(nr, nc) === k) {
+            visited.add(nk);
+            q.push([nr, nc]);
+          }
+        }
       }
     }
   }
@@ -351,7 +365,13 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
       if (isPortalToken(tok)) {
         nt[r][c] = tok;
       } else {
-        const brushDef = BRUSHES.find((b) => b.token === tok || b.token === tok[0]) || BRUSHES[0];
+        const brushDef =
+          BRUSHES.find(
+            (b) =>
+              b.token === tok ||
+              b.token === tok[0] ||
+              (b.token === "__oneway__" && "nsew".includes(tok[0]?.toLowerCase()))
+          ) || BRUSHES[0];
         if (brushDef.kind === "erase") {
           nt[r][c] = "o";
           nb[r][c] = "o";
