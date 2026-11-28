@@ -82,6 +82,54 @@
       "title": "Hexagonal & Weighted Terrain Mode in Maze Navigator",
       "visibility": 3,
       "wardley": "custom"
+    },
+    {
+      "column": "completed",
+      "cynefin": "clear",
+      "dependencies": [],
+      "id": "TKT-01",
+      "kano": "must-be",
+      "priority": "Medium",
+      "spec_file": "tasks/TKT-01.md",
+      "title": "0-index playback timeline counter (0 / N)",
+      "visibility": 4,
+      "wardley": "product"
+    },
+    {
+      "column": "todo",
+      "cynefin": "complicated",
+      "dependencies": [],
+      "id": "TKT-02",
+      "kano": "performance",
+      "priority": "High",
+      "spec_file": "tasks/TKT-02.md",
+      "title": "Rewrite solver move logs in clear natural-language reasoning",
+      "visibility": 4,
+      "wardley": "custom"
+    },
+    {
+      "column": "completed",
+      "cynefin": "clear",
+      "dependencies": [],
+      "id": "TKT-03",
+      "kano": "must-be",
+      "priority": "Medium",
+      "spec_file": "tasks/TKT-03.md",
+      "title": "Streamline AGENTS.md and document reasoning-first philosophy",
+      "visibility": 3,
+      "wardley": "product"
+    },
+    {
+      "column": "todo",
+      "cynefin": "complicated",
+      "dependencies": [],
+      "id": "TKT-04",
+      "kano": "delighter",
+      "priority": "Medium",
+      "spec_file": "tasks/TKT-04.md",
+      "title": "Polish puzzle visuals for theme consistency and readability",
+      "visibility": 4,
+      "wardley": "custom"
     }
   ],
   "columns": [

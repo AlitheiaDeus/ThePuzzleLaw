@@ -2,7 +2,7 @@
 
 # The Puzzle Law v2
 
-> **Wardley Anchor**: `USER` | **Total Cards**: 6
+> **Wardley Anchor**: `USER` | **Total Cards**: 10
 
 ## Columns
 
@@ -15,18 +15,21 @@
 ### Backlog (1)
 - **`V2-01`** Computer Vision Board Capture Input Adapter (OpenCV + OCR) — `Medium` | complex / performance / custom V3 (deps: V2-CORE)
 
-### Todo (0)
-- *(empty)*
+### Todo (2)
+- **`TKT-02`** Rewrite solver move logs in clear natural-language reasoning — `High` | complicated / performance / custom V4
+- **`TKT-04`** Polish puzzle visuals for theme consistency and readability — `Medium` | complicated / delighter / custom V4
 
 ### In Progress (0) [WIP 0/1]
 - *(empty)*
 
-### Completed (5)
+### Completed (7)
 - **`V2-CORE`** Archive v1 PySide6 in Git & Flatten Repo to uv + FastAPI + HTML/JS — `High` | complicated / must-be / product V5
 - **`V2-UI`** Chalkboard & Midnight Plum Dual Theme System — `Medium` | clear / delighter / product V3 (deps: V2-CORE)
 - **`V2-PORT`** Port 13 Hub Plugins + Block Escape + Superking + Cipher/Morse Tools — `High` | complicated / performance / product V1 (deps: V2-CORE)
 - **`V2-02`** Polyomino / Pentomino DLX Exact Cover Solver — `Low` | complicated / performance / custom V3 (deps: V2-CORE)
 - **`V2-03`** Hexagonal & Weighted Terrain Mode in Maze Navigator — `Low` | complicated / performance / custom V3 (deps: V2-PORT)
+- **`TKT-01`** 0-index playback timeline counter (0 / N) — `Medium` | clear / must-be / product V4
+- **`TKT-03`** Streamline AGENTS.md and document reasoning-first philosophy — `Medium` | clear / must-be / product V3
 
 ## Index Table
 
@@ -38,3 +41,7 @@
 | `V2-01` | backlog | Medium | complex | performance | custom | V3 | `tasks/V2-01.md` |
 | `V2-02` | completed | Low | complicated | performance | custom | V3 | `tasks/V2-02.md` |
 | `V2-03` | completed | Low | complicated | performance | custom | V3 | `tasks/V2-03.md` |
+| `TKT-01` | completed | Medium | clear | must-be | product | V4 | `tasks/TKT-01.md` |
+| `TKT-02` | todo | High | complicated | performance | custom | V4 | `tasks/TKT-02.md` |
+| `TKT-03` | completed | Medium | clear | must-be | product | V3 | `tasks/TKT-03.md` |
+| `TKT-04` | todo | Medium | complicated | delighter | custom | V4 | `tasks/TKT-04.md` |

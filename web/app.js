@@ -251,7 +251,7 @@ function updateTransport() {
   els.scrubSlider.max = Math.max(0, total - 1);
   els.scrubSlider.value = total ? state.stepIdx : 0;
   els.scrubSlider.disabled = total <= 1;
-  els.stepCounter.textContent = total ? `${state.stepIdx + 1} / ${total}` : "0 / 0";
+  els.stepCounter.textContent = total ? `${state.stepIdx} / ${total - 1}` : "0 / 0";
   updateScrubTrack();
 
   const hasSteps = total > 0;
