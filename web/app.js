@@ -745,6 +745,11 @@ function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", found.id);
   localStorage.setItem("tpl_theme", found.id);
   els.btnTheme.textContent = found.label;
+  const url = new URL(window.location.href);
+  if (url.searchParams.has("theme")) {
+    url.searchParams.set("theme", found.id);
+    window.history.replaceState(null, "", url.toString());
+  }
   updateThemeFavicon();
 }
 
