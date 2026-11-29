@@ -22,6 +22,8 @@ def test_all_solvers_discovered_and_valid():
         "sliding_tile",
         "sudoku",
         "tower_of_hanoi",
+        "towers",
+        "unequal",
         "unruly",
         "urjo",
     }

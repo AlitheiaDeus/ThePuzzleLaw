@@ -751,6 +751,128 @@ def test_numberlink_category_and_pipe_paths():
     assert len(final["state"]["paths"]) == 4
 
 
+def test_towers_rules_edges_and_abort():
+    entry = SOLVERS["towers"]
+
+    def count_vis(seq):
+        seen = 0
+        best = 0
+        for h in seq:
+            if h > best:
+                best = h
+                seen += 1
+        return seen
+
+    # Verify all presets produce valid Latin squares matching every visibility clue
+    for preset_name, preset in entry.meta["presets"].items():
+        res = run_solver_sync(entry, copy.deepcopy(preset), {})
+        assert res["ok"] is True
+        final = res["steps"][-1]
+        assert final["type"] == "solution", preset_name
+        sol = final["state"]["board"]
+        n = preset["size"]
+        expected_set = set(range(1, n + 1))
+        for r in range(n):
+            assert set(sol[r]) == expected_set
+            if preset["left"][r] > 0:
+                assert count_vis(sol[r]) == preset["left"][r]
+            if preset["right"][r] > 0:
+                assert count_vis(list(reversed(sol[r]))) == preset["right"][r]
+        for c in range(n):
+            col = [sol[r][c] for r in range(n)]
+            assert set(col) == expected_set
+            if preset["top"][c] > 0:
+                assert count_vis(col) == preset["top"][c]
+            if preset["bottom"][c] > 0:
+                assert count_vis(list(reversed(col))) == preset["bottom"][c]
+
+    # Contradictory opposite clues (c1 + c2 > N + 1) -> failed
+    bad_sum = {
+        "size": 4,
+        "top": [4, 0, 0, 0],
+        "bottom": [3, 0, 0, 0],
+        "left": [0, 0, 0, 0],
+        "right": [0, 0, 0, 0],
+        "board": [[0] * 4 for _ in range(4)],
+    }
+    res_bad_sum = run_solver_sync(entry, bad_sum, {})
+    assert res_bad_sum["steps"][-1]["type"] == "failed"
+
+    # Contradictory opposite 1s -> failed
+    bad_ones = {
+        "size": 4,
+        "top": [1, 0, 0, 0],
+        "bottom": [1, 0, 0, 0],
+        "left": [0, 0, 0, 0],
+        "right": [0, 0, 0, 0],
+        "board": [[0] * 4 for _ in range(4)],
+    }
+    res_bad_ones = run_solver_sync(entry, bad_ones, {})
+    assert res_bad_ones["steps"][-1]["type"] == "failed"
+
+    # Cooperative abort stops immediately after start
+    steps = list(entry.solve(copy.deepcopy(entry.meta["presets"]["4x4 Classic"]), {}, lambda: True))
+    assert len(steps) == 1 and steps[0]["type"] == "start"
+
+
+def test_unequal_rules_edges_and_abort():
+    entry = SOLVERS["unequal"]
+
+    # Verify all presets produce valid Latin squares matching every h_ineq & v_ineq constraint
+    for preset_name, preset in entry.meta["presets"].items():
+        res = run_solver_sync(entry, copy.deepcopy(preset), {})
+        assert res["ok"] is True
+        final = res["steps"][-1]
+        assert final["type"] == "solution", preset_name
+        sol = final["state"]["board"]
+        n = preset["size"]
+        expected_set = set(range(1, n + 1))
+        for r in range(n):
+            assert set(sol[r]) == expected_set
+        for c in range(n):
+            assert {sol[r][c] for r in range(n)} == expected_set
+        for r in range(n):
+            for c in range(n - 1):
+                sym = preset["h_ineq"][r][c]
+                if sym == "<":
+                    assert sol[r][c] < sol[r][c + 1]
+                elif sym == ">":
+                    assert sol[r][c] > sol[r][c + 1]
+        for r in range(n - 1):
+            for c in range(n):
+                sym = preset["v_ineq"][r][c]
+                if sym == "<":
+                    assert sol[r][c] < sol[r + 1][c]
+                elif sym == ">":
+                    assert sol[r][c] > sol[r + 1][c]
+
+    # Inequality cycle (0,0) < (0,1) < (1,1) < (1,0) < (0,0) -> failed
+    cyc_state = {
+        "size": 4,
+        "board": [[0] * 4 for _ in range(4)],
+        "h_ineq": [["<", "", ""], [">", "", ""], ["", "", ""], ["", "", ""]],
+        "v_ineq": [[">", "<", "", ""], ["", "", "", ""], ["", "", "", ""]],
+    }
+    res_cyc = run_solver_sync(entry, cyc_state, {})
+    assert res_cyc["steps"][-1]["type"] == "failed"
+    assert "cycle" in res_cyc["steps"][-1]["desc"].lower()
+
+    # Contradictory givens violating inequality -> failed
+    bad_given = {
+        "size": 4,
+        "board": [[4, 2, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]],
+        "h_ineq": [["<", "", ""], ["", "", ""], ["", "", ""], ["", "", ""]],
+        "v_ineq": [[""] * 4 for _ in range(3)],
+    }
+    res_bad_given = run_solver_sync(entry, bad_given, {})
+    assert res_bad_given["steps"][-1]["type"] == "failed"
+
+    # Cooperative abort stops immediately after start
+    steps = list(entry.solve(copy.deepcopy(entry.meta["presets"]["4x4 Classic"]), {}, lambda: True))
+    assert len(steps) == 1 and steps[0]["type"] == "start"
+
+
+
 
 
 
