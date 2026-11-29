@@ -931,6 +931,21 @@ def test_liquid_sorter_10_tubes_native():
     assert len(steps) == 1 and steps[0]["type"] == "start"
 
 
+def test_rubiks_cube_cfop_zz_solved_auf():
+    from solvers.rubiks_cube import _solved_faces
+
+    entry = SOLVERS["rubiks_cube"]
+    solved = _solved_faces()
+    for method in ("Thistlethwaite", "CFOP", "ZZ"):
+        for preset_name, preset in entry.meta["presets"].items():
+            res = run_solver_sync(entry, copy.deepcopy(preset), {"method": method})
+            assert res["ok"] is True
+            final = res["steps"][-1]
+            assert final["type"] == "solution", f"{method} failed on {preset_name}"
+            assert final["state"]["faces"] == solved, f"{method} left unsolved stickers on {preset_name}"
+
+
+
 
 
 

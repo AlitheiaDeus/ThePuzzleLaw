@@ -804,8 +804,8 @@ def _match_pll(cur: CubieState) -> Optional[Tuple[str, List[str]]]:
         if s1 == SOLVED_CUBIE:
             return ("PLL Skip (AUF)" if u1 else "PLL Skip", [u1] if u1 else [])
         for u2 in ("", "U", "U2", "U'"):
-            # s1 * pll * u2 == SOLVED  <=>  s1 == inv(u2) * inv(pll)
-            s_test = _mul_cubie(CUBIE_MOVES[_invert_move(u2)] if u2 else SOLVED_CUBIE, s1)
+            # s1 * pll * u2 == SOLVED  <=>  u2 * s1 == inv(pll)
+            s_test = _mul_cubie(CUBIE_MOVES[u2], s1) if u2 else s1
             hit = _PLL_TABLE.get(s_test)
             if hit is not None:
                 name, moves = hit
