@@ -3,8 +3,16 @@
 from __future__ import annotations
 
 import heapq
+import os
+import subprocess
+import time
 from collections import deque
+from pathlib import Path
 from typing import Any, Callable, Dict, Generator, List, Optional, Set, Tuple
+
+_NATIVE_BIN = Path(__file__).resolve().parent / "native" / (
+    "sliding_tile_fast.exe" if os.name == "nt" else "sliding_tile_fast"
+)
 
 META: Dict[str, Any] = {
     "slug": "sliding_tile",
@@ -493,6 +501,74 @@ def _layer_reduce_solve(
     return trail, ops
 
 
+def _native_ida_solve(
+    start: Tuple[int, ...],
+    rows: int,
+    cols: int,
+    should_abort: Callable[[], bool],
+) -> Optional[Tuple[List[Tuple[Tuple[int, ...], str, Tuple[int, int]]], int]]:
+    """Run the compiled Rust IDA* solver with cooperative abort polling."""
+    if should_abort() or not _NATIVE_BIN.exists() or rows > 5 or cols > 5 or rows * cols > 16:
+        return None
+
+    payload = f"{rows} {cols}\n" + " ".join(str(v) for v in start) + "\n"
+    proc = subprocess.Popen(
+        [str(_NATIVE_BIN)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    try:
+        assert proc.stdin is not None and proc.stdout is not None
+        proc.stdin.write(payload)
+        proc.stdin.close()
+
+        while proc.poll() is None:
+            if should_abort():
+                proc.terminate()
+                try:
+                    proc.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                return None
+            time.sleep(0.01)
+
+        out_lines = [line.strip() for line in proc.stdout.read().splitlines() if line.strip()]
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+
+    if not out_lines or not out_lines[0].startswith("OK "):
+        return None
+
+    parts = out_lines[0].split()
+    if len(parts) < 3:
+        return None
+    expanded = int(parts[1])
+    move_count = int(parts[2])
+    moved_tiles = [int(tok) for tok in out_lines[1].split()] if move_count > 0 and len(out_lines) > 1 else []
+    if len(moved_tiles) != move_count:
+        return None
+
+    dir_names = {(-1, 0): "Down", (1, 0): "Up", (0, -1): "Right", (0, 1): "Left"}
+    cur = list(start)
+    z_idx = cur.index(0)
+    trail: List[Tuple[Tuple[int, ...], str, Tuple[int, int]]] = []
+    for tile in moved_tiles:
+        zr, zc = divmod(z_idx, cols)
+        n_idx = cur.index(tile)
+        nr, nc = divmod(n_idx, cols)
+        dr, dc = nr - zr, nc - zc
+        move_name = dir_names.get((dr, dc))
+        if move_name is None:
+            return None
+        cur[z_idx], cur[n_idx] = cur[n_idx], cur[z_idx]
+        z_idx = n_idx
+        trail.append((tuple(cur), f"Slide {tile} {move_name}", (zr, zc)))
+    return trail, expanded
+
+
 def solve(
     state: Dict[str, Any],
     params: Dict[str, Any],
@@ -561,17 +637,26 @@ def solve(
         }
         return
 
+    if should_abort():
+        return
+
     res = None
     strategy = "A* (Manhattan + Linear Conflict)"
-    if rows * cols <= 12:
-        res = _astar_solve(start, rows, cols, should_abort)
-    else:
-        # Try exact A* with a fast budget for easy/medium 4x4+, then fall back to layer reduction
-        if rows * cols <= 16:
-            res = _astar_solve(start, rows, cols, should_abort, max_expanded=15000)
-        if res is None and not should_abort():
-            strategy = "Layer reduction + A*"
-            res = _layer_reduce_solve(start, rows, cols, should_abort)
+    if _NATIVE_BIN.exists() and rows * cols <= 16:
+        strategy = "Native Rust IDA* (Manhattan + Linear Conflict)"
+        res = _native_ida_solve(start, rows, cols, should_abort)
+
+    if res is None and not should_abort():
+        strategy = "A* (Manhattan + Linear Conflict)"
+        if rows * cols <= 12:
+            res = _astar_solve(start, rows, cols, should_abort)
+        else:
+            # Try exact A* with a fast budget for easy/medium 4x4+, then fall back to layer reduction
+            if rows * cols <= 16:
+                res = _astar_solve(start, rows, cols, should_abort, max_expanded=15000)
+            if res is None and not should_abort():
+                strategy = "Layer reduction + A*"
+                res = _layer_reduce_solve(start, rows, cols, should_abort)
 
     if should_abort():
         return

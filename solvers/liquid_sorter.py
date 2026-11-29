@@ -3,8 +3,16 @@
 from __future__ import annotations
 
 import heapq
+import os
+import subprocess
+import time
 from collections import Counter
-from typing import Any, Callable, Dict, Generator, List, Tuple
+from pathlib import Path
+from typing import Any, Callable, Dict, Generator, List, Optional, Tuple
+
+_NATIVE_BIN = Path(__file__).resolve().parent / "native" / (
+    "liquid_sorter_fast.exe" if os.name == "nt" else "liquid_sorter_fast"
+)
 
 META: Dict[str, Any] = {
     "slug": "liquid_sorter",
@@ -143,6 +151,69 @@ def _parse_and_validate_tubes(
     return cleaned, None
 
 
+def _native_solve(
+    start_tubes: Tuple[Tuple[int, ...], ...],
+    caps: List[int],
+    allow_split: bool,
+    should_abort: Callable[[], bool],
+) -> Optional[Tuple[List[Tuple[int, int, int]], int]]:
+    """Run the compiled Rust A* solver with cooperative abort polling."""
+    if should_abort() or not _NATIVE_BIN.exists():
+        return None
+    lines = [
+        f"{len(start_tubes)} {1 if allow_split else 0}",
+        " ".join(str(c) for c in caps),
+    ]
+    for t in start_tubes:
+        lines.append(" ".join(str(c) for c in t) if t else "-")
+    payload = "\n".join(lines) + "\n"
+
+    proc = subprocess.Popen(
+        [str(_NATIVE_BIN)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    try:
+        assert proc.stdin is not None and proc.stdout is not None
+        proc.stdin.write(payload)
+        proc.stdin.close()
+
+        while proc.poll() is None:
+            if should_abort():
+                proc.terminate()
+                try:
+                    proc.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                return None
+            time.sleep(0.01)
+
+        out_lines = [line.strip() for line in proc.stdout.read().splitlines() if line.strip()]
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+
+    if not out_lines:
+        return None
+    head = out_lines[0].split()
+    if head[0] == "FAIL":
+        expanded = int(head[1]) if len(head) > 1 else 0
+        return [], -expanded - 1  # Sentinel for unsolvable with expanded count
+    if head[0] != "OK" or len(head) < 3:
+        return None
+    expanded = int(head[1])
+    move_count = int(head[2])
+    path: List[Tuple[int, int, int]] = []
+    for line in out_lines[1 : 1 + move_count]:
+        s, d, a = line.split()
+        path.append((int(s), int(d), int(a)))
+    if len(path) != move_count:
+        return None
+    return path, expanded
+
+
 def solve(
     state: Dict[str, Any],
     params: Dict[str, Any],
@@ -254,6 +325,53 @@ def solve(
                 "desc": "Color counts cannot partition into full 1-color or completely empty tubes.",
                 "stats": {},
             }
+            return
+
+    if should_abort():
+        return
+
+    def replay_solution(path: List[Tuple[int, int, int]], expanded: int) -> Generator[Dict[str, Any], None, None]:
+        replay = [list(t) for t in start_tubes]
+        if not path:
+            yield {
+                "type": "solution",
+                "state": {"tubes": decode_tubes(replay), "capacities": caps, "allow_split_colors": allow_split},
+                "highlights": {},
+                "desc": "Tubes are already sorted!",
+                "stats": {"step": 0, "total": 0, "expanded": expanded},
+            }
+            return
+        for step_idx, (src, dst, amount) in enumerate(path, 1):
+            poured = [replay[src].pop() for _ in range(amount)]
+            replay[dst].extend(poured)
+            yield {
+                "type": "solution" if step_idx == len(path) else "explore",
+                "state": {
+                    "tubes": decode_tubes(replay),
+                    "capacities": caps,
+                    "allow_split_colors": allow_split,
+                },
+                "highlights": {"src": src, "dst": dst, "amount": amount},
+                "desc": f"Pour Tube {src + 1} -> Tube {dst + 1} ({amount} unit{'s' if amount > 1 else ''})",
+                "stats": {"step": step_idx, "total": len(path), "expanded": expanded},
+            }
+
+    if _NATIVE_BIN.exists():
+        native_res = _native_solve(start_tubes, caps, allow_split, should_abort)
+        if should_abort():
+            return
+        if native_res is not None:
+            native_path, native_expanded = native_res
+            if native_expanded < 0:
+                yield {
+                    "type": "failed",
+                    "state": {"tubes": decode_tubes(start_tubes), "capacities": caps},
+                    "highlights": {},
+                    "desc": "No valid pouring sequence found.",
+                    "stats": {"expanded": -native_expanded - 1},
+                }
+                return
+            yield from replay_solution(native_path, native_expanded)
             return
 
     def normalize(tubes_t: Tuple[Tuple[int, ...], ...]) -> Tuple[Tuple[int, Tuple[int, ...]], ...]:

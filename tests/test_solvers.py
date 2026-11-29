@@ -872,6 +872,66 @@ def test_unequal_rules_edges_and_abort():
     assert len(steps) == 1 and steps[0]["type"] == "start"
 
 
+def test_sliding_tile_deep_4x4_native():
+    entry = SOLVERS["sliding_tile"]
+    # 34-move optimal 4x4 scramble
+    deep_board = [
+        [5, 1, 3, 2],
+        [14, 8, 11, 6],
+        [9, 13, 0, 4],
+        [10, 15, 12, 7],
+    ]
+    res = run_solver_sync(entry, {"rows": 4, "cols": 4, "board": deep_board}, {})
+    assert res["ok"] is True
+    final = res["steps"][-1]
+    assert final["type"] == "solution"
+    assert final["state"]["board"] == [
+        [1, 2, 3, 4],
+        [5, 6, 7, 8],
+        [9, 10, 11, 12],
+        [13, 14, 15, 0],
+    ]
+    assert len(res["steps"]) - 1 == 34
+
+    # Cooperative abort stops cleanly
+    steps = list(entry.solve({"rows": 4, "cols": 4, "board": deep_board}, {}, lambda: True))
+    assert len(steps) == 1 and steps[0]["type"] == "start"
+
+
+def test_liquid_sorter_10_tubes_native():
+    entry = SOLVERS["liquid_sorter"]
+    state_10 = {
+        "capacities": [4] * 10,
+        "allow_split_colors": False,
+        "tubes": [
+            [0, 1, 2, 3],
+            [4, 5, 6, 7],
+            [7, 6, 5, 4],
+            [3, 2, 1, 0],
+            [0, 2, 4, 6],
+            [1, 3, 5, 7],
+            [7, 5, 3, 1],
+            [6, 4, 2, 0],
+            [],
+            [],
+        ],
+    }
+    res = run_solver_sync(entry, state_10, {"allow_split_colors": False})
+    assert res["ok"] is True
+    final = res["steps"][-1]
+    assert final["type"] == "solution"
+    tubes = final["state"]["tubes"]
+    non_empty = [t for t in tubes if t]
+    assert len(non_empty) == 8
+    for t in non_empty:
+        assert len(t) == 4 and len(set(t)) == 1
+
+    # Cooperative abort stops cleanly
+    steps = list(entry.solve(state_10, {"allow_split_colors": False}, lambda: True))
+    assert len(steps) == 1 and steps[0]["type"] == "start"
+
+
+
 
 
 
