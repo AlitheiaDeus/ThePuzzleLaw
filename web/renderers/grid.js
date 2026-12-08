@@ -7,6 +7,9 @@ import {
   drawMoveArrow,
   animateStrokeDraw,
   createTopDownTurtleSvg,
+  animateStatePlace,
+  animateStateBacktrack,
+  animateStatePulse,
 } from "/renderers/motion.js";
 
 const BLOCK_TOKEN_BRUSHES = [
@@ -1456,6 +1459,31 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
           if (!prevSet.has(`${r},${c}`)) {
             const el = cellEls[r]?.[c];
             if (el) animatePop(el, Math.min(180, transition.durationMs), 0);
+          }
+        }
+      }
+    }
+  }
+
+  // Subtle micro-animations for State grid solvers (flip on place, flicker on backtrack, pulse on change)
+  if (!canEdit && solver.category === "State" && transition?.enabled) {
+    const refBoard = transition?.fromStep?.state?.board || transition?.prevStep?.state?.board;
+    if (Array.isArray(refBoard) && refBoard.length === rows) {
+      const emptyVal = gm.empty_val ?? 0;
+      const isEmpty = (v) => v === emptyVal || v === 0 || v === "" || v === null || v === undefined;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const prevV = refBoard[r]?.[c];
+          const curV = board[r]?.[c];
+          if (prevV === curV) continue;
+          const el = cellEls[r]?.[c];
+          if (!el) continue;
+          if (transition.stepType === "backtrack" || (!isEmpty(prevV) && isEmpty(curV))) {
+            animateStateBacktrack(el, transition.durationMs);
+          } else if (isEmpty(prevV) && !isEmpty(curV)) {
+            animateStatePlace(el, transition.durationMs);
+          } else {
+            animateStatePulse(el, transition.durationMs);
           }
         }
       }

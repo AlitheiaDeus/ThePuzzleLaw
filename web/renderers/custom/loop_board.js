@@ -1,4 +1,5 @@
 import { zoneTint } from "/renderers/palette.js";
+import { animateStrokeDraw, animateStateBacktrack } from "/renderers/motion.js";
 
 const PALISADE_ZONE_COLORS = Array.from({ length: 12 }, (_, i) => zoneTint(i, 18));
 
@@ -16,13 +17,16 @@ function resize2D(mat, rows, cols, fillVal) {
   );
 }
 
-export function render(stage, solver, renderState, highlights, editable, onEdit) {
+export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null) {
   stage.innerHTML = "";
   const clues = renderState?.cell_clues || [];
   const rows = renderState?.rows || renderState?.size || clues.length || 4;
   const cols = renderState?.cols || renderState?.size || clues[0]?.length || 4;
   const hEdges = renderState?.h_edges || [];
   const vEdges = renderState?.v_edges || [];
+  const prevRef = !editable && transition?.enabled ? (transition?.fromStep?.state || transition?.prevStep?.state) : null;
+  const prevH = prevRef?.h_edges || null;
+  const prevV = prevRef?.v_edges || null;
   const zones = renderState?.zones || null;
   const cellRegions = renderState?.cell_regions || null;
   const REGION_COLORS = [
@@ -194,13 +198,21 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
         st === 1
           ? (isHl ? "var(--accent-secondary)" : "var(--accent-primary)")
           : st === -1
-            ? (isHl ? "var(--accent-hot)" : "var(--grid-line-faint, rgba(255,255,255,0.08))")
-            : (isHl ? "var(--accent-hot)" : "var(--grid-line, rgba(255,255,255,0.22))"),
+            ? (isHl ? "var(--accent-hot)" : "color-mix(in srgb, var(--accent-hot) 45%, transparent)")
+            : (isHl ? "var(--accent-warm)" : "var(--grid-line, rgba(255,255,255,0.22))"),
       );
-      line.setAttribute("stroke-width", st === 1 ? "5" : isHl ? "3" : "2");
+      line.setAttribute("stroke-width", st === 1 ? "5" : st === -1 ? (isHl ? "3" : "2") : isHl ? "3" : "1.5");
       if (st === -1) line.setAttribute("stroke-dasharray", "3 5");
       line.setAttribute("stroke-linecap", "round");
       strokeLayer.appendChild(line);
+      if (prevH) {
+        const pst = prevH[r]?.[c] || 0;
+        if (pst !== 1 && st === 1) {
+          animateStrokeDraw(line, Math.min(160, transition.durationMs));
+        } else if (pst !== st) {
+          animateStateBacktrack(line, Math.min(150, transition.durationMs));
+        }
+      }
 
       if (editable) {
         const hit = document.createElementNS(ns, "line");
@@ -237,13 +249,21 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
         st === 1
           ? (isHl ? "var(--accent-secondary)" : "var(--accent-primary)")
           : st === -1
-            ? (isHl ? "var(--accent-hot)" : "var(--grid-line-faint, rgba(255,255,255,0.08))")
-            : (isHl ? "var(--accent-hot)" : "var(--grid-line, rgba(255,255,255,0.22))"),
+            ? (isHl ? "var(--accent-hot)" : "color-mix(in srgb, var(--accent-hot) 45%, transparent)")
+            : (isHl ? "var(--accent-warm)" : "var(--grid-line, rgba(255,255,255,0.22))"),
       );
-      line.setAttribute("stroke-width", st === 1 ? "5" : isHl ? "3" : "2");
+      line.setAttribute("stroke-width", st === 1 ? "5" : st === -1 ? (isHl ? "3" : "2") : isHl ? "3" : "1.5");
       if (st === -1) line.setAttribute("stroke-dasharray", "3 5");
       line.setAttribute("stroke-linecap", "round");
       strokeLayer.appendChild(line);
+      if (prevV) {
+        const pst = prevV[r]?.[c] || 0;
+        if (pst !== 1 && st === 1) {
+          animateStrokeDraw(line, Math.min(160, transition.durationMs));
+        } else if (pst !== st) {
+          animateStateBacktrack(line, Math.min(150, transition.durationMs));
+        }
+      }
 
       if (editable) {
         const hit = document.createElementNS(ns, "line");

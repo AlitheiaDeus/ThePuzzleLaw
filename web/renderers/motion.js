@@ -292,6 +292,52 @@ export function drawMoveArrow(
   return pathEl;
 }
 
+export function animateStatePlace(el, durationMs = 150) {
+  if (!canAnimate(el, durationMs)) return null;
+  return el.animate(
+    [
+      { transform: "perspective(240px) rotateX(22deg) scale(0.9)", opacity: 0.55 },
+      { transform: "perspective(240px) rotateX(-4deg) scale(1.03)", opacity: 1, offset: 0.7 },
+      { transform: "perspective(240px) rotateX(0deg) scale(1)", opacity: 1 },
+    ],
+    {
+      duration: Math.min(180, durationMs),
+      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+    }
+  );
+}
+
+export function animateStateBacktrack(el, durationMs = 160) {
+  if (!canAnimate(el, durationMs)) return null;
+  return el.animate(
+    [
+      { opacity: 0.35, filter: "brightness(1.35)" },
+      { opacity: 1, filter: "brightness(1)", offset: 0.45 },
+      { opacity: 0.65, filter: "brightness(1.15)", offset: 0.72 },
+      { opacity: 1, filter: "brightness(1)" },
+    ],
+    {
+      duration: Math.min(190, durationMs),
+      easing: "ease-out",
+    }
+  );
+}
+
+export function animateStatePulse(el, durationMs = 150) {
+  if (!canAnimate(el, durationMs)) return null;
+  return el.animate(
+    [
+      { transform: "scale(1)", opacity: 0.82 },
+      { transform: "scale(1.06)", opacity: 1, offset: 0.5 },
+      { transform: "scale(1)", opacity: 1 },
+    ],
+    {
+      duration: Math.min(170, durationMs),
+      easing: "ease-in-out",
+    }
+  );
+}
+
 export function createTopDownTurtleSvg(sizePx = 28, angleDeg = 0) {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");

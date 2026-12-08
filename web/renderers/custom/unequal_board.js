@@ -1,3 +1,5 @@
+import { animateStatePlace, animateStateBacktrack, animateStatePulse } from "/renderers/motion.js";
+
 let focusedCell = null;
 
 function cloneState(state) {
@@ -42,9 +44,10 @@ function cycleIneq(cur) {
   return "";
 }
 
-export function render(stage, solver, renderState, highlights, editable, onEdit) {
+export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null) {
   stage.innerHTML = "";
   const board = renderState?.board || [];
+  const prevBoard = !editable && transition?.enabled ? (transition?.fromStep?.state?.board || transition?.prevStep?.state?.board) : null;
   const n = renderState?.size || board.length || 4;
   const hIneq = renderState?.h_ineq || Array.from({ length: n }, () => Array(Math.max(0, n - 1)).fill(""));
   const vIneq = renderState?.v_ineq || Array.from({ length: Math.max(0, n - 1) }, () => Array(n).fill(""));
@@ -192,6 +195,18 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
         cell.textContent = val > 0 ? String(val) : "";
         if (val > 0) {
           cell.style.color = "var(--text-main)";
+        }
+        if (prevBoard) {
+          const prevV = prevBoard[r]?.[c] ?? 0;
+          if (prevV !== val) {
+            if (transition.stepType === "backtrack" || (prevV > 0 && val === 0)) {
+              animateStateBacktrack(cell, transition.durationMs);
+            } else if (prevV === 0 && val > 0) {
+              animateStatePlace(cell, transition.durationMs);
+            } else {
+              animateStatePulse(cell, transition.durationMs);
+            }
+          }
         }
 
         if (editable) {

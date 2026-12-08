@@ -1,3 +1,5 @@
+import { animateStrokeDraw, animateStateBacktrack } from "/renderers/motion.js";
+
 const SQRT3 = Math.sqrt(3);
 
 function buildTilingJS(tiling, rows, cols) {
@@ -137,7 +139,7 @@ function buildTilingJS(tiling, rows, cols) {
   };
 }
 
-export function render(stage, solver, renderState, highlights, editable, onEdit) {
+export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null) {
   stage.innerHTML = "";
   const tiling = renderState?.tiling || "hex";
   const rows = renderState?.rows || 3;
@@ -146,6 +148,9 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
   const edges = renderState?.edges || [];
   const faces = renderState?.faces || [];
   const edgeValues = renderState?.edge_values || [];
+  const prevEdgeVals = !editable && transition?.enabled
+    ? (transition?.fromStep?.state?.edge_values || transition?.prevStep?.state?.edge_values || null)
+    : null;
   const faceRegions = renderState?.face_regions || null;
   const REGION_COLORS = [
     "rgba(56, 189, 248, 0.16)",  // 0: Sea (Outside)
@@ -316,20 +321,28 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
     line.setAttribute("x2", x2.toFixed(1));
     line.setAttribute("y2", y2.toFixed(1));
     if (val === 1) {
-      line.setAttribute("stroke", isHl ? "var(--accent-hot)" : "var(--accent-primary)");
+      line.setAttribute("stroke", isHl ? "var(--accent-secondary)" : "var(--accent-primary)");
       line.setAttribute("stroke-width", "4");
       line.setAttribute("stroke-linecap", "round");
     } else if (val === -1) {
-      line.setAttribute("stroke", isHl ? "var(--accent-hot)" : "var(--text-muted)");
-      line.setAttribute("stroke-width", isHl ? "2.6" : "1.4");
+      line.setAttribute("stroke", isHl ? "var(--accent-hot)" : "color-mix(in srgb, var(--accent-hot) 45%, transparent)");
+      line.setAttribute("stroke-width", isHl ? "2.6" : "1.8");
       line.setAttribute("stroke-dasharray", "3 4");
-      line.setAttribute("opacity", isHl ? "0.9" : "0.45");
+      line.setAttribute("opacity", isHl ? "0.95" : "0.7");
     } else {
-      line.setAttribute("stroke", isHl ? "var(--accent-hot)" : "var(--border)");
-      line.setAttribute("stroke-width", isHl ? "3" : "1.8");
+      line.setAttribute("stroke", isHl ? "var(--accent-warm)" : "var(--border)");
+      line.setAttribute("stroke-width", isHl ? "3" : "1.6");
       line.setAttribute("opacity", "0.75");
     }
     strokeLayer.appendChild(line);
+    if (prevEdgeVals) {
+      const pVal = prevEdgeVals[ei] || 0;
+      if (pVal !== 1 && val === 1) {
+        animateStrokeDraw(line, Math.min(160, transition.durationMs));
+      } else if (pVal !== val) {
+        animateStateBacktrack(line, Math.min(150, transition.durationMs));
+      }
+    }
 
     if (editable) {
       const hit = document.createElementNS(ns, "line");
