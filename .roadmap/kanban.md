@@ -2,7 +2,7 @@
 
 # The Puzzle Law v2
 
-> **Wardley Anchor**: `USER` | **Total Cards**: 10
+> **Wardley Anchor**: `USER` | **Total Cards**: 15
 
 ## Columns
 
@@ -12,11 +12,16 @@
 ### Frozen (0)
 - *(empty)*
 
-### Backlog (1)
+### Backlog (3)
 - **`V2-01`** Computer Vision Board Capture Input Adapter (OpenCV + OCR) — `Medium` | complex / performance / custom V3 (deps: V2-CORE)
+- **`TKT-05`** @agent Expose driving clues in deterministic solvers and batch Nonogram deductions — `Medium` | complicated / delighter / custom V4
+- **`TKT-06`** Add Net / Rotating Pipe Network solver (with variant rules) — `Medium` | complicated / delighter / custom V3
 
-### Todo (1)
+### Todo (4)
 - **`TKT-02`** Rewrite solver move logs in clear natural-language reasoning — `High` | complicated / performance / custom V4
+- **`FIX-01`** @agent Palisade: prevent stray internal lines within a zone and emit OFF edges consistently — `High` | complicated / must-be / custom V4
+- **`FIX-02`** @agent Numberlink: emit final connecting step into each target endpoint — `Medium` | clear / performance / custom V4
+- **`FIX-03`** @agent Chess Attack: verify and fix eliminated-cell visual visibility in playback — `Medium` | clear / must-be / custom V4
 
 ### In Progress (0) [WIP 0/1]
 - *(empty)*
@@ -45,3 +50,8 @@
 | `TKT-02` | todo | High | complicated | performance | custom | V4 | `tasks/TKT-02.md` |
 | `TKT-03` | completed | Medium | clear | must-be | product | V3 | `tasks/TKT-03.md` |
 | `TKT-04` | completed | Medium | complicated | delighter | custom | V4 | `tasks/TKT-04.md` |
+| `FIX-01` | todo | High | complicated | must-be | custom | V4 | `tasks/FIX-01.md` |
+| `FIX-02` | todo | Medium | clear | performance | custom | V4 | `tasks/FIX-02.md` |
+| `FIX-03` | todo | Medium | clear | must-be | custom | V4 | `tasks/FIX-03.md` |
+| `TKT-05` | backlog | Medium | complicated | delighter | custom | V4 | `tasks/TKT-05.md` |
+| `TKT-06` | backlog | Medium | complicated | delighter | custom | V3 | `tasks/TKT-06.md` |
