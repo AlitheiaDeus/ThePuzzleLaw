@@ -1,4 +1,5 @@
 import { renderGrid } from "/renderers/grid.js";
+import { beginDragPaint, continueDragPaint } from "/renderers/drag_paint.js";
 import { resolveColor } from "/renderers/palette.js";
 import { animatePop, animateSlide, animateStrokeDraw, createTopDownTurtleSvg } from "/renderers/motion.js";
 
@@ -255,17 +256,31 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         polyHit.setAttribute("points", ptsStr);
         polyHit.setAttribute("fill", "transparent");
         polyHit.style.cursor = "pointer";
-        polyHit.addEventListener("click", () => {
+        const applyHexTile = (targetVal) => {
           const nextBoard = board.map((row) => row.slice());
-          if (activeHexBrush === 2 || activeHexBrush === 3) {
+          if (targetVal === 2 || targetVal === 3) {
             for (let rr = 0; rr < rows; rr++) {
               for (let cc = 0; cc < cols; cc++) {
-                if (nextBoard[rr][cc] === activeHexBrush) nextBoard[rr][cc] = 0;
+                if (nextBoard[rr][cc] === targetVal) nextBoard[rr][cc] = 0;
               }
             }
           }
-          nextBoard[r][c] = nextBoard[r][c] === activeHexBrush ? 0 : activeHexBrush;
+          if (nextBoard[r][c] === targetVal) return;
+          nextBoard[r][c] = targetVal;
           onEdit({ ...renderState, board: nextBoard });
+        };
+        polyHit.addEventListener("contextmenu", (e) => e.preventDefault());
+        polyHit.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          const targetVal = e.button === 2 ? 0 : (board[r][c] === activeHexBrush ? 0 : activeHexBrush);
+          if (targetVal !== 2 && targetVal !== 3) {
+            beginDragPaint(`hex:${r},${c}`, targetVal);
+          }
+          applyHexTile(targetVal);
+        });
+        polyHit.addEventListener("pointerenter", () => {
+          const targetVal = continueDragPaint(`hex:${r},${c}`);
+          if (targetVal !== null) applyHexTile(targetVal);
         });
         hitLayer.appendChild(polyHit);
       }
@@ -327,14 +342,24 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
           hit.setAttribute("stroke-width", "9");
           hit.setAttribute("stroke-linecap", "round");
           hit.style.cursor = "pointer";
-          hit.addEventListener("click", () => {
+          const applyHexWall = (shouldAdd) => {
             const nextWalls = new Set(hexWalls);
-            if (nextWalls.has(key)) nextWalls.delete(key);
-            else nextWalls.add(key);
+            if (shouldAdd) nextWalls.add(key);
+            else nextWalls.delete(key);
             const nextState = { ...renderState };
             if (nextWalls.size > 0) nextState.hex_walls = Array.from(nextWalls).sort();
             else delete nextState.hex_walls;
             onEdit(nextState);
+          };
+          hit.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            const shouldAdd = !hexWalls.has(key);
+            beginDragPaint(`hexw:${key}`, shouldAdd);
+            applyHexWall(shouldAdd);
+          });
+          hit.addEventListener("pointerenter", () => {
+            const target = continueDragPaint(`hexw:${key}`);
+            if (target !== null) applyHexWall(target);
           });
           hitLayer.appendChild(hit);
         }

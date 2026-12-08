@@ -8,23 +8,40 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div class="hub-shell">
-    <!-- Left Sidebar -->
-    <aside class="sidebar">
-      <div class="brand">
+  <!-- Landing Page Menu View -->
+  <div id="hub-view" class="hub-view">
+    <header class="hub-header">
+      <div class="hub-brand">
         <div class="brand-title">The Puzzle Law</div>
+        <p class="hub-subtitle">Local-first, reasoning-first puzzle &amp; cipher solver hub.</p>
       </div>
-      <div class="sidebar-search">
-        <input id="solver-filter" type="text" placeholder="Filter..." />
+      <div class="hub-header-actions">
+        <button id="btn-theme-hub" class="btn">Theme: Chalk</button>
       </div>
-      <nav id="solver-list" class="solver-list"></nav>
-    </aside>
+    </header>
 
-    <!-- Main Workspace -->
+    <section class="hub-controls">
+      <div id="hub-filter-pills" class="filter-pills">
+        <button data-cat="all" class="filter-pill active">All</button>
+        <button data-cat="starred" class="filter-pill">&#9733; Starred</button>
+        <button data-cat="Path" class="filter-pill">Path</button>
+        <button data-cat="State" class="filter-pill">State</button>
+        <button data-cat="Cipher" class="filter-pill">Cipher</button>
+      </div>
+      <input id="solver-filter" type="text" class="hub-search" placeholder="Filter puzzles..." />
+    </section>
+
+    <main id="solver-grid" class="solver-grid"></main>
+  </div>
+
+  <!-- Solver Workspace View -->
+  <div id="workspace-view" class="workspace-view hidden">
     <div class="workspace">
       <!-- Top Tool Strip -->
       <header class="top-bar">
         <div class="solver-header">
+          <button id="btn-back-menu" class="btn btn-back" title="Back to Puzzle Menu">&larr; Menu</button>
+          <button id="btn-star-active" class="btn-star" title="Star / Pin puzzle">&#9734;</button>
           <h1 id="solver-title">Select a Puzzle</h1>
         </div>
         <div class="toolbar-controls">

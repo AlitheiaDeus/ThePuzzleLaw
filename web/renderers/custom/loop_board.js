@@ -1,5 +1,6 @@
 import { zoneTint } from "/renderers/palette.js";
 import { animateStrokeDraw, animateStateBacktrack } from "/renderers/motion.js";
+import { beginDragPaint, continueDragPaint } from "/renderers/drag_paint.js";
 
 const PALISADE_ZONE_COLORS = Array.from({ length: 12 }, (_, i) => zoneTint(i, 18));
 
@@ -223,11 +224,22 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         hit.setAttribute("stroke", "transparent");
         hit.setAttribute("stroke-width", "12");
         hit.style.cursor = "pointer";
-        hit.addEventListener("click", () => {
+        const applyHEdge = (targetVal) => {
+          if ((renderState.h_edges?.[r]?.[c] || 0) === targetVal) return;
           const next = JSON.parse(JSON.stringify(renderState));
-          const cur = next.h_edges?.[r]?.[c] || 0;
-          next.h_edges[r][c] = cur === 0 ? 1 : cur === 1 ? -1 : 0;
+          next.h_edges[r][c] = targetVal;
           onEdit(next);
+        };
+        hit.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          const cur = renderState.h_edges?.[r]?.[c] || 0;
+          const targetVal = e.button === 2 ? 0 : (cur === 0 ? 1 : cur === 1 ? -1 : 0);
+          beginDragPaint(`lh:${r},${c}`, targetVal);
+          applyHEdge(targetVal);
+        });
+        hit.addEventListener("pointerenter", () => {
+          const targetVal = continueDragPaint(`lh:${r},${c}`);
+          if (targetVal !== null) applyHEdge(targetVal);
         });
         hitLayer.appendChild(hit);
       }
@@ -274,11 +286,22 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         hit.setAttribute("stroke", "transparent");
         hit.setAttribute("stroke-width", "12");
         hit.style.cursor = "pointer";
-        hit.addEventListener("click", () => {
+        const applyVEdge = (targetVal) => {
+          if ((renderState.v_edges?.[r]?.[c] || 0) === targetVal) return;
           const next = JSON.parse(JSON.stringify(renderState));
-          const cur = next.v_edges?.[r]?.[c] || 0;
-          next.v_edges[r][c] = cur === 0 ? 1 : cur === 1 ? -1 : 0;
+          next.v_edges[r][c] = targetVal;
           onEdit(next);
+        };
+        hit.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          const cur = renderState.v_edges?.[r]?.[c] || 0;
+          const targetVal = e.button === 2 ? 0 : (cur === 0 ? 1 : cur === 1 ? -1 : 0);
+          beginDragPaint(`lv:${r},${c}`, targetVal);
+          applyVEdge(targetVal);
+        });
+        hit.addEventListener("pointerenter", () => {
+          const targetVal = continueDragPaint(`lv:${r},${c}`);
+          if (targetVal !== null) applyVEdge(targetVal);
         });
         hitLayer.appendChild(hit);
       }

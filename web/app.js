@@ -1,6 +1,7 @@
 import { renderGrid } from "/renderers/grid.js";
 import { renderText } from "/renderers/text.js";
 import { renderStack } from "/renderers/stack.js";
+import { createHubThumbnail } from "/renderers/hub_thumbs.js";
 
 const state = {
   solvers: [],
@@ -19,6 +20,8 @@ const state = {
   redoStacks: new Map(),
   pointerDown: false,
   dragUndoCaptured: false,
+  favorites: new Set(),
+  hubCategory: "all",
   lastRenderedStepIdx: null,
   lastStepTrigger: "none",
 };
@@ -26,8 +29,14 @@ const state = {
 const MAX_UNDO_HISTORY = 100;
 
 const els = {
+  hubView: document.getElementById("hub-view"),
+  workspaceView: document.getElementById("workspace-view"),
   solverFilter: document.getElementById("solver-filter"),
-  solverList: document.getElementById("solver-list"),
+  solverGrid: document.getElementById("solver-grid"),
+  hubFilterPills: document.getElementById("hub-filter-pills"),
+  btnThemeHub: document.getElementById("btn-theme-hub"),
+  btnBackMenu: document.getElementById("btn-back-menu"),
+  btnStarActive: document.getElementById("btn-star-active"),
   solverTitle: document.getElementById("solver-title"),
   presetSelect: document.getElementById("preset-select"),
   dynamicParams: document.getElementById("dynamic-params"),
@@ -402,36 +411,132 @@ async function renderStage() {
   updateTransport();
 }
 
-function renderSidebar(filterText = "") {
-  const q = filterText.trim().toLowerCase();
-  const grouped = new Map();
-  for (const s of state.solvers) {
-    if (q && !s.name.toLowerCase().includes(q) && !s.category.toLowerCase().includes(q)) {
-      continue;
+const FAVORITES_KEY = "tpl_favorites";
+
+function loadFavorites() {
+  try {
+    const raw = localStorage.getItem(FAVORITES_KEY);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? new Set(arr) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function saveFavorites() {
+  try {
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify([...state.favorites]));
+  } catch {
+    // Ignore
+  }
+}
+
+function updateActiveStarButton() {
+  if (!els.btnStarActive || !state.activeSolver) return;
+  const starred = state.favorites.has(state.activeSolver.slug);
+  els.btnStarActive.textContent = starred ? "★" : "☆";
+  els.btnStarActive.classList.toggle("starred", starred);
+  els.btnStarActive.title = starred ? "Unstar puzzle" : "Star / Pin puzzle";
+}
+
+function toggleFavorite(slug) {
+  if (state.favorites.has(slug)) {
+    state.favorites.delete(slug);
+  } else {
+    state.favorites.add(slug);
+  }
+  saveFavorites();
+  updateActiveStarButton();
+  renderHubGrid();
+}
+
+function renderHubGrid() {
+  if (!els.solverGrid) return;
+  const q = (els.solverFilter?.value || "").trim().toLowerCase();
+  const cat = state.hubCategory || "all";
+
+  const filtered = state.solvers.filter((s) => {
+    if (cat === "starred" && !state.favorites.has(s.slug)) return false;
+    if (cat !== "all" && cat !== "starred" && s.category !== cat) return false;
+    if (q) {
+      const hay = `${s.name} ${s.category} ${s.description || ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
     }
-    if (!grouped.has(s.category)) grouped.set(s.category, []);
-    grouped.get(s.category).push(s);
+    return true;
+  });
+
+  const catOrder = { Path: 0, State: 1, Cipher: 2 };
+  filtered.sort((a, b) => {
+    const aFav = state.favorites.has(a.slug) ? 0 : 1;
+    const bFav = state.favorites.has(b.slug) ? 0 : 1;
+    if (aFav !== bFav) return aFav - bFav;
+    const aCat = catOrder[a.category] ?? 99;
+    const bCat = catOrder[b.category] ?? 99;
+    if (aCat !== bCat) return aCat - bCat;
+    return a.name.localeCompare(b.name);
+  });
+
+  els.solverGrid.innerHTML = "";
+  if (filtered.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "hub-empty";
+    empty.textContent = cat === "starred"
+      ? "No starred puzzles yet. Click ☆ on any puzzle card to pin it here."
+      : "No matching puzzles found.";
+    els.solverGrid.appendChild(empty);
+    return;
   }
 
-  els.solverList.innerHTML = "";
-  for (const [cat, items] of grouped.entries()) {
-    const label = document.createElement("div");
-    label.className = "category-label";
-    label.textContent = cat;
-    els.solverList.appendChild(label);
+  for (const s of filtered) {
+    const starred = state.favorites.has(s.slug);
+    const card = document.createElement("article");
+    card.className = "solver-card" + (starred ? " is-starred" : "");
+    card.tabIndex = 0;
 
-    for (const s of items) {
-      const btn = document.createElement("button");
-      btn.className = "solver-item" + (state.activeSolver?.slug === s.slug ? " active" : "");
-      const nameSpan = document.createElement("span");
-      nameSpan.textContent = s.name;
-      const badge = document.createElement("span");
-      badge.className = "solver-badge";
-      badge.textContent = (s.renderer || "grid").toUpperCase();
-      btn.append(nameSpan, badge);
-      btn.addEventListener("click", () => selectSolver(s.slug));
-      els.solverList.appendChild(btn);
-    }
+    const top = document.createElement("div");
+    top.className = "card-top";
+
+    const badges = document.createElement("div");
+    badges.className = "card-badges";
+    const catBadge = document.createElement("span");
+    catBadge.className = "card-badge";
+    catBadge.textContent = s.category || "Puzzle";
+    const renBadge = document.createElement("span");
+    renBadge.className = "card-badge subtle";
+    renBadge.textContent = (s.renderer || "grid").toUpperCase();
+    badges.append(catBadge, renBadge);
+
+    const starBtn = document.createElement("button");
+    starBtn.className = "star-btn" + (starred ? " starred" : "");
+    starBtn.textContent = starred ? "★" : "☆";
+    starBtn.title = starred ? "Unstar puzzle" : "Star / Pin puzzle";
+    starBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleFavorite(s.slug);
+    });
+
+    top.append(badges, starBtn);
+
+    const thumb = createHubThumbnail(s);
+
+    const title = document.createElement("h3");
+    title.className = "card-title";
+    title.textContent = s.name;
+
+    const desc = document.createElement("p");
+    desc.className = "card-desc";
+    desc.textContent = s.description || "";
+
+    card.append(top, thumb, title, desc);
+    card.addEventListener("click", () => selectSolver(s.slug));
+    card.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        selectSolver(s.slug);
+      }
+    });
+    els.solverGrid.appendChild(card);
   }
 }
 
@@ -531,7 +636,25 @@ function renderParams(solver, savedParams = null) {
   }
 }
 
-function selectSolver(slug) {
+function showHub(pushUrl = true) {
+  if (state.activeSolver) {
+    saveDraft();
+  }
+  if (state.abortController) {
+    state.abortController.abort();
+  }
+  clearPlayback();
+  els.hubView?.classList.remove("hidden");
+  els.workspaceView?.classList.add("hidden");
+  if (pushUrl) {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("solver");
+    window.history.pushState({}, "", url);
+  }
+  renderHubGrid();
+}
+
+function selectSolver(slug, pushUrl = true) {
   const solver = state.solvers.find((s) => s.slug === slug);
   if (!solver) return;
 
@@ -546,6 +669,14 @@ function selectSolver(slug) {
   els.logEntries.innerHTML = "";
 
   state.activeSolver = solver;
+  els.hubView?.classList.add("hidden");
+  els.workspaceView?.classList.remove("hidden");
+  updateActiveStarButton();
+  if (pushUrl) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("solver", slug);
+    window.history.pushState({ solver: slug }, "", url);
+  }
   try {
     localStorage.setItem(ACTIVE_SOLVER_KEY, slug);
   } catch {
@@ -576,7 +707,7 @@ function selectSolver(slug) {
     state.editState = state.activePresetName ? deepClone(solver.presets[state.activePresetName]) : {};
     renderParams(solver, extractPresetParams(solver, state.editState));
   }
-  renderSidebar(els.solverFilter.value);
+  updateActiveStarButton();
   renderStage();
 }
 
@@ -674,7 +805,28 @@ function scheduleNextFrame() {
 }
 
 // Event bindings
-els.solverFilter.addEventListener("input", () => renderSidebar(els.solverFilter.value));
+els.solverFilter.addEventListener("input", () => renderHubGrid());
+els.hubFilterPills?.addEventListener("click", (e) => {
+  const pill = e.target.closest(".filter-pill");
+  if (!pill) return;
+  state.hubCategory = pill.dataset.cat || "all";
+  for (const el of els.hubFilterPills.querySelectorAll(".filter-pill")) {
+    el.classList.toggle("active", el === pill);
+  }
+  renderHubGrid();
+});
+els.btnBackMenu?.addEventListener("click", () => showHub(true));
+els.btnStarActive?.addEventListener("click", () => {
+  if (state.activeSolver) toggleFavorite(state.activeSolver.slug);
+});
+window.addEventListener("popstate", () => {
+  const slug = new URLSearchParams(window.location.search).get("solver");
+  if (slug && state.solvers.some((s) => s.slug === slug)) {
+    selectSolver(slug, false);
+  } else {
+    showHub(false);
+  }
+});
 
 els.presetSelect.addEventListener("change", () => {
   if (!state.activeSolver) return;
@@ -811,6 +963,7 @@ function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", found.id);
   localStorage.setItem("tpl_theme", found.id);
   els.btnTheme.textContent = found.label;
+  if (els.btnThemeHub) els.btnThemeHub.textContent = found.label;
   const url = new URL(window.location.href);
   if (url.searchParams.has("theme")) {
     url.searchParams.set("theme", found.id);
@@ -819,12 +972,15 @@ function applyTheme(theme) {
   updateThemeFavicon();
 }
 
-els.btnTheme.addEventListener("click", () => {
+function cycleTheme() {
   const cur = document.documentElement.getAttribute("data-theme");
   const idx = THEMES.findIndex((t) => t.id === cur);
   const next = THEMES[(idx + 1) % THEMES.length];
   applyTheme(next.id);
-});
+}
+
+els.btnTheme.addEventListener("click", cycleTheme);
+els.btnThemeHub?.addEventListener("click", cycleTheme);
 
 els.btnLogs.addEventListener("click", () => {
   els.logDrawer.classList.toggle("collapsed");
@@ -914,19 +1070,16 @@ async function init() {
   const savedTheme = localStorage.getItem("tpl_theme");
   applyTheme(urlTheme || savedTheme || "chalk");
 
+  state.favorites = loadFavorites();
   const resp = await fetch("/api/solvers");
   const data = await resp.json();
   state.solvers = data.solvers || [];
-  renderSidebar();
-  if (state.solvers.length > 0) {
-    let savedSlug = null;
-    try {
-      savedSlug = localStorage.getItem(ACTIVE_SOLVER_KEY);
-    } catch {
-      // Ignore
-    }
-    const target = state.solvers.find((s) => s.slug === savedSlug) || state.solvers[0];
-    selectSolver(target.slug);
+  const urlSolver = new URLSearchParams(window.location.search).get("solver");
+  const target = urlSolver ? state.solvers.find((s) => s.slug === urlSolver) : null;
+  if (target) {
+    selectSolver(target.slug, false);
+  } else {
+    showHub(false);
   }
 }
 

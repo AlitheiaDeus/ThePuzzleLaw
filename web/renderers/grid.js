@@ -1,4 +1,5 @@
 import { resolveColor, zoneTint } from "/renderers/palette.js";
+import { beginDragPaint, continueDragPaint } from "/renderers/drag_paint.js";
 import {
   animateSlide,
   animatePegJump,
@@ -863,10 +864,20 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
 
       if (canEdit) {
         if (editSubMode === "zone" && gm.zone_editable && Array.isArray(renderState.zones)) {
-          cell.addEventListener("click", () => {
+          const applyZone = (targetZone) => {
+            if (renderState.zones[r][c] === targetZone) return;
             const next = JSON.parse(JSON.stringify(renderState));
-            next.zones[r][c] = activeZoneBrush;
+            next.zones[r][c] = targetZone;
             onEdit(next);
+          };
+          cell.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            beginDragPaint(`zone:${r},${c}`, activeZoneBrush);
+            applyZone(activeZoneBrush);
+          });
+          cell.addEventListener("pointerenter", () => {
+            const target = continueDragPaint(`zone:${r},${c}`);
+            if (target !== null) applyZone(target);
           });
         } else if (editSubMode === "clue" && Array.isArray(renderState.clues)) {
           cell.tabIndex = 0;
@@ -888,11 +899,11 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
             }
           });
         } else if (mode === "token") {
-          cell.addEventListener("click", () => {
+          const applyToken = (brushToken) => {
             const next = JSON.parse(JSON.stringify(renderState));
             const tMat = parseTokenMatrix(next.terrain, rows, cols);
             const bMat = parseTokenMatrix(next.blocks, rows, cols);
-            const brushDef = BLOCK_TOKEN_BRUSHES.find((b) => b.token === activeTokenBrush) || BLOCK_TOKEN_BRUSHES[0];
+            const brushDef = BLOCK_TOKEN_BRUSHES.find((b) => b.token === brushToken) || BLOCK_TOKEN_BRUSHES[0];
             if (brushDef.kind === "erase") {
               tMat[r][c] = "o";
               bMat[r][c] = "o";
@@ -907,6 +918,17 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
             next.blocks = serializeTokenMatrix(bMat);
             next.board = rebuildTokenBoard(tMat, bMat);
             onEdit(next);
+          };
+          cell.addEventListener("contextmenu", (e) => e.preventDefault());
+          cell.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            const brush = e.button === 2 ? "o" : activeTokenBrush;
+            beginDragPaint(`tok:${r},${c}`, brush);
+            applyToken(brush);
+          });
+          cell.addEventListener("pointerenter", () => {
+            const target = continueDragPaint(`tok:${r},${c}`);
+            if (target !== null) applyToken(target);
           });
         } else if (mode === "permutation") {
           if (permInputMode === "swap") {
@@ -960,9 +982,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
                 : gm.toggle_empty && val === activeBrush
                   ? emptyVal
                   : activeBrush;
-            paletteDragActive = true;
-            paletteDragVal = targetVal;
-            paletteDragVisited = new Set([`${r},${c}`]);
+            beginDragPaint(`pal:${r},${c}`, targetVal);
             if (val !== targetVal) {
               const next = JSON.parse(JSON.stringify(renderState));
               next.board[r][c] = targetVal;
@@ -970,13 +990,35 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
             }
           });
           cell.addEventListener("pointerenter", () => {
-            if (!paletteDragActive || paletteDragVal === null) return;
-            const key = `${r},${c}`;
-            if (paletteDragVisited.has(key)) return;
-            paletteDragVisited.add(key);
-            if (val !== paletteDragVal) {
+            const targetVal = continueDragPaint(`pal:${r},${c}`);
+            if (targetVal === null) return;
+            if (val !== targetVal) {
               const next = JSON.parse(JSON.stringify(renderState));
-              next.board[r][c] = paletteDragVal;
+              next.board[r][c] = targetVal;
+              onEdit(next);
+            }
+          });
+        } else if (mode === "cycle" || mode === "binary") {
+          cell.tabIndex = 0;
+          cell.addEventListener("contextmenu", (e) => e.preventDefault());
+          cell.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            const minV = gm.min_val ?? 0;
+            const maxV = gm.max_val ?? 1;
+            const targetVal = e.button === 2 ? minV : (val >= maxV ? minV : val + 1);
+            beginDragPaint(`cyc:${r},${c}`, targetVal);
+            if (val !== targetVal) {
+              const next = JSON.parse(JSON.stringify(renderState));
+              next.board[r][c] = targetVal;
+              onEdit(next);
+            }
+          });
+          cell.addEventListener("pointerenter", () => {
+            const targetVal = continueDragPaint(`cyc:${r},${c}`);
+            if (targetVal === null) return;
+            if (val !== targetVal) {
+              const next = JSON.parse(JSON.stringify(renderState));
+              next.board[r][c] = targetVal;
               onEdit(next);
             }
           });

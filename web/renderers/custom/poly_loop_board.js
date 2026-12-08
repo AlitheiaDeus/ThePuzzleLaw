@@ -1,4 +1,5 @@
 import { animateStrokeDraw, animateStateBacktrack } from "/renderers/motion.js";
+import { beginDragPaint, continueDragPaint } from "/renderers/drag_paint.js";
 
 const SQRT3 = Math.sqrt(3);
 
@@ -353,10 +354,21 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       hit.setAttribute("stroke", "transparent");
       hit.setAttribute("stroke-width", "12");
       hit.style.cursor = "pointer";
-      hit.addEventListener("click", () => {
+      const applyPolyEdge = (targetVal) => {
+        if ((renderState.edge_values?.[ei] || 0) === targetVal) return;
         const next = JSON.parse(JSON.stringify(renderState));
-        next.edge_values[ei] = val === 0 ? 1 : val === 1 ? -1 : 0;
+        next.edge_values[ei] = targetVal;
         onEdit(next);
+      };
+      hit.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        const targetVal = e.button === 2 ? 0 : (val === 0 ? 1 : val === 1 ? -1 : 0);
+        beginDragPaint(`pe:${ei}`, targetVal);
+        applyPolyEdge(targetVal);
+      });
+      hit.addEventListener("pointerenter", () => {
+        const targetVal = continueDragPaint(`pe:${ei}`);
+        if (targetVal !== null) applyPolyEdge(targetVal);
       });
       hit.addEventListener("contextmenu", (ev) => {
         ev.preventDefault();
