@@ -1,5 +1,6 @@
 // Custom merged-block renderer & quick-setup editor for Block Escape
 import { resolveColor, colorTint } from "/renderers/palette.js";
+import { animateSlide, animatePop, drawMoveArrow } from "/renderers/motion.js";
 
 const BRUSHES = [
   { token: "o", label: "Erase", kind: "erase", color: "transparent" },
@@ -328,7 +329,7 @@ function getConnectedCells(bMat, startR, startC) {
   return out;
 }
 
-export function render(stage, solver, renderState, highlights, editable, onEdit) {
+export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null) {
   stage.innerHTML = "";
 
   const [rows, cols] = getDimensions(renderState);
@@ -891,6 +892,8 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
   gridEl.addEventListener("contextmenu", (e) => e.preventDefault());
 
   const hlSet = new Set((highlights?.cells || []).map(([r, c]) => `${r},${c}`));
+  const cellEls = Array.from({ length: rows }, () => Array(cols).fill(null));
+  const tileElsByPiece = new Map();
 
   const getPieceKey = (r, c) => {
     if (r < 0 || r >= rows || c < 0 || c >= cols) return null;
@@ -908,6 +911,17 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
   };
 
   const anchors = computeAnchorCells(rows, cols, getPieceKey);
+  const getZoneKey = (r, c) => {
+    if (r < 0 || r >= rows || c < 0 || c >= cols) return null;
+    const t = tMat[r]?.[c] || "o";
+    if (t === "T") return "T";
+    if (isPortalToken(t)) return `P:${t}`;
+    const v = String(board[r]?.[c] || "");
+    if (v === "★") return "T";
+    if (pk === null && isPortalToken(v)) return `P:${v}`;
+    return null;
+  };
+  const zoneAnchors = computeAnchorCells(rows, cols, getZoneKey);
 
   // Map chained tokens for quick badge lookup
   const chainBadgeMap = new Map();
@@ -928,6 +942,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
       const pid = pieces ? pieces[r][c] : -1;
 
       const cell = document.createElement("div");
+      cellEls[r][c] = cell;
       cell.className = "be-cell";
       cell.style.width = `${cellSize}px`;
       cell.style.height = `${cellSize}px`;
@@ -939,44 +954,64 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
       cell.style.cursor = canEdit ? "crosshair" : "default";
 
       // Base terrain / zone layer (drawn UNDER tiles)
+      const zk = getZoneKey(r, c);
+      const zSameTop = zk !== null && getZoneKey(r - 1, c) === zk;
+      const zSameBottom = zk !== null && getZoneKey(r + 1, c) === zk;
+      const zSameLeft = zk !== null && getZoneKey(r, c - 1) === zk;
+      const zSameRight = zk !== null && getZoneKey(r, c + 1) === zk;
+      const zRad = (cond) => (cond ? "4px" : "0px");
+      const zBorderRadius = `${zRad(!zSameTop && !zSameLeft)} ${zRad(!zSameTop && !zSameRight)} ${zRad(!zSameBottom && !zSameRight)} ${zRad(!zSameBottom && !zSameLeft)}`;
+
       if (tTok === "x" || val === "#") {
         cell.classList.add("be-wall");
-      } else if (tTok === "T" || val === "★") {
+      } else if (zk === "T") {
         cell.classList.add("be-goal");
         cell.style.background = "rgba(34, 197, 94, 0.22)";
-        cell.style.border = "1.5px dashed #22c55e";
-        const zLbl = document.createElement("span");
-        zLbl.textContent = "★";
-        zLbl.style.color = "#22c55e";
-        zLbl.style.fontWeight = "700";
-        zLbl.style.fontSize = pk !== null ? "10px" : `${Math.max(12, Math.floor(cellSize * 0.4))}px`;
-        if (pk !== null) {
-          zLbl.style.position = "absolute";
-          zLbl.style.top = "1px";
-          zLbl.style.left = "2px";
-          zLbl.style.zIndex = "1";
+        cell.style.borderTop = zSameTop ? "none" : "1.5px dashed #22c55e";
+        cell.style.borderBottom = zSameBottom ? "none" : "1.5px dashed #22c55e";
+        cell.style.borderLeft = zSameLeft ? "none" : "1.5px dashed #22c55e";
+        cell.style.borderRight = zSameRight ? "none" : "1.5px dashed #22c55e";
+        cell.style.borderRadius = zBorderRadius;
+        if (zoneAnchors.has(`${r},${c}`)) {
+          const zLbl = document.createElement("span");
+          zLbl.textContent = "★";
+          zLbl.style.color = "#22c55e";
+          zLbl.style.fontWeight = "700";
+          zLbl.style.fontSize = pk !== null ? "10px" : `${Math.max(12, Math.floor(cellSize * 0.4))}px`;
+          if (pk !== null) {
+            zLbl.style.position = "absolute";
+            zLbl.style.top = "1px";
+            zLbl.style.left = "2px";
+            zLbl.style.zIndex = "1";
+          }
+          cell.appendChild(zLbl);
         }
-        cell.appendChild(zLbl);
-      } else if (isPortalToken(tTok) || (pk === null && isPortalToken(val))) {
-        const pName = isPortalToken(tTok) ? tTok : val;
+      } else if (zk && zk.startsWith("P:")) {
+        const pName = zk.slice(2);
         const [pBg, pBorder, pCol] = portalStyle(pName);
         cell.style.background = pBg;
-        cell.style.border = `1.5px solid ${pBorder}`;
-        const pLbl = document.createElement("span");
-        pLbl.textContent = pName;
-        pLbl.style.color = pCol;
-        pLbl.style.fontWeight = "700";
-        pLbl.style.fontSize = pk !== null ? "9px" : `${Math.max(11, Math.floor(cellSize * 0.34))}px`;
-        if (pk !== null) {
-          pLbl.style.position = "absolute";
-          pLbl.style.top = "1px";
-          pLbl.style.left = "2px";
-          pLbl.style.zIndex = "1";
+        cell.style.borderTop = zSameTop ? "none" : `1.5px solid ${pBorder}`;
+        cell.style.borderBottom = zSameBottom ? "none" : `1.5px solid ${pBorder}`;
+        cell.style.borderLeft = zSameLeft ? "none" : `1.5px solid ${pBorder}`;
+        cell.style.borderRight = zSameRight ? "none" : `1.5px solid ${pBorder}`;
+        cell.style.borderRadius = zBorderRadius;
+        if (zoneAnchors.has(`${r},${c}`)) {
+          const pLbl = document.createElement("span");
+          pLbl.textContent = pName;
+          pLbl.style.color = pCol;
+          pLbl.style.fontWeight = "700";
+          pLbl.style.fontSize = pk !== null ? "9px" : `${Math.max(11, Math.floor(cellSize * 0.34))}px`;
+          if (pk !== null) {
+            pLbl.style.position = "absolute";
+            pLbl.style.top = "1px";
+            pLbl.style.left = "2px";
+            pLbl.style.zIndex = "1";
+          }
+          cell.appendChild(pLbl);
         }
         if (portalLinkSource && portalLinkSource.cells.some(([pr, pc]) => pr === r && pc === c)) {
           cell.style.boxShadow = "inset 0 0 0 2px #ec4899";
         }
-        cell.appendChild(pLbl);
       } else {
         cell.style.background = "var(--bg-cell)";
       }
@@ -1068,6 +1103,8 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
           }
         }
         cell.appendChild(tile);
+        if (!tileElsByPiece.has(pk)) tileElsByPiece.set(pk, []);
+        tileElsByPiece.get(pk).push(tile);
       }
 
       if (canEdit) {
@@ -1130,6 +1167,216 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
   }
 
   stage.appendChild(gridEl);
+
+  // Unified visual cues & motion for Block Escape playback (always forward-solve orientation)
+  const refState = !canEdit ? transition?.prevStep?.state : null;
+  if (refState) {
+    const extractPieceCells = (st) => {
+      const map = new Map();
+      const stT = parseTokenMatrix(st.terrain, rows, cols);
+      const stB = parseTokenMatrix(st.blocks, rows, cols);
+      const stBoard = Array.isArray(st.board) && st.board.length === rows ? st.board : rebuildBoard(stT, stB);
+      const stPieces = Array.isArray(st.pieces) && st.pieces.length === rows ? st.pieces : null;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          let k = null;
+          if (stPieces) {
+            const pid = stPieces[r][c];
+            if (pid >= 0) k = `p:${pid}`;
+          } else {
+            const bt = stB[r]?.[c];
+            if (bt && bt !== "o") k = `b:${bt}`;
+            else {
+              const v = String(stBoard[r]?.[c] || "");
+              if (v && v !== "#" && v !== "★" && !isPortalToken(v)) k = `v:${v}`;
+            }
+          }
+          if (k) {
+            if (!map.has(k)) map.set(k, []);
+            map.get(k).push([r, c]);
+          }
+        }
+      }
+      return map;
+    };
+
+    const prevMap = extractPieceCells(refState);
+    const curMap = extractPieceCells(renderState);
+    const prevTMat = parseTokenMatrix(refState.terrain, rows, cols);
+
+    for (const [pk, curCells] of curMap.entries()) {
+      const prevCells = prevMap.get(pk);
+      if (!prevCells || prevCells.length === 0) continue;
+      const prevKeys = new Set(prevCells.map(([r, c]) => `${r},${c}`));
+      const curKeys = new Set(curCells.map(([r, c]) => `${r},${c}`));
+      const sameSet = prevKeys.size === curKeys.size && [...curKeys].every((k) => prevKeys.has(k));
+      if (sameSet) continue;
+
+      for (const [pr, pc] of prevCells) {
+        if (!curKeys.has(`${pr},${pc}`)) {
+          cellEls[pr]?.[pc]?.classList.add("cue-origin");
+        }
+      }
+
+      const tiles = tileElsByPiece.get(pk) || [];
+      for (const t of tiles) {
+        t.classList.add("cue-dest");
+      }
+
+      const sortCells = (arr) => arr.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const pSorted = sortCells(prevCells);
+      const cSorted = sortCells(curCells);
+      const dr = cSorted[0][0] - pSorted[0][0];
+      const dc = cSorted[0][1] - pSorted[0][1];
+      const rigidMatch =
+        pSorted.length === cSorted.length &&
+        pSorted.every(([r, c], idx) => r + dr === cSorted[idx][0] && c + dc === cSorted[idx][1]);
+      const touchesPortal =
+        prevCells.some(([r, c]) => isPortalToken(prevTMat[r]?.[c])) &&
+        curCells.some(([r, c]) => isPortalToken(tMat[r]?.[c]));
+      const isIcePiece = curCells.some(([r, c]) => {
+        const v = String(board[r]?.[c] || "");
+        const b = bMat[r]?.[c] || "";
+        return v.includes("'") || b.includes("'");
+      });
+      const isLinearSlide = rigidMatch && (dr === 0 || dc === 0) && !(touchesPortal && !isIcePiece && Math.abs(dr) + Math.abs(dc) > 1);
+
+      const centroid = (cells) => {
+        const sr = cells.reduce((acc, [r]) => acc + r, 0) / cells.length;
+        const sc = cells.reduce((acc, [, c]) => acc + c, 0) / cells.length;
+        return [6 + sc * cellSize + cellSize / 2, 6 + sr * cellSize + cellSize / 2];
+      };
+      const fromPt = centroid(prevCells);
+      const toPt = centroid(curCells);
+
+      if (isLinearSlide) {
+        if (transition?.enabled) {
+          for (const t of tiles) {
+            animateSlide(t, -dc * cellSize, -dr * cellSize, transition.durationMs);
+          }
+        }
+        drawMoveArrow(gridEl, fromPt, toPt, {
+          color: "var(--accent-primary)",
+          strokeWidth: 2.25,
+          durationMs: transition?.enabled ? transition.durationMs : 0,
+        });
+      } else {
+        // Portal teleport: resolve entry portal for 2-step slide -> warp animation & arrows
+        const exitPortalToks = new Set(
+          curCells.map(([r, c]) => tMat[r]?.[c]).filter((t) => isPortalToken(t))
+        );
+        const linkedToks = new Set(exitPortalToks);
+        for (const pair of portalLinks) {
+          if (Array.isArray(pair) && pair.length === 2) {
+            if (exitPortalToks.has(pair[0])) linkedToks.add(pair[1]);
+            if (exitPortalToks.has(pair[1])) linkedToks.add(pair[0]);
+          }
+        }
+        const candEntry = [];
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const tok = tMat[r]?.[c];
+            if (linkedToks.has(tok) && !curKeys.has(`${r},${c}`)) {
+              candEntry.push([r, c]);
+            }
+          }
+        }
+        let entryPt = null;
+        if (candEntry.length > 0) {
+          // Prefer portal cells aligned with prevCells along a single axis, else closest to prevCells
+          const aligned = candEntry.filter(([r, c]) =>
+            prevCells.some(([pr, pc]) => pr === r || pc === c)
+          );
+          const pool = aligned.length > 0 ? aligned : candEntry;
+          let best = pool[0];
+          let bestDist = Infinity;
+          for (const [er, ec] of pool) {
+            const px = 6 + ec * cellSize + cellSize / 2;
+            const py = 6 + er * cellSize + cellSize / 2;
+            const dist = Math.hypot(px - fromPt[0], py - fromPt[1]);
+            if (dist < bestDist) {
+              bestDist = dist;
+              best = [er, ec];
+            }
+          }
+          const comp = getConnectedCells(tMat, best[0], best[1]);
+          entryPt = centroid(comp);
+        }
+
+        if (entryPt && (Math.abs(entryPt[0] - fromPt[0]) > 2 || Math.abs(entryPt[1] - fromPt[1]) > 2)) {
+          const halfDur = Math.max(60, Math.round((transition?.durationMs || 200) * 0.45));
+          drawMoveArrow(gridEl, fromPt, entryPt, {
+            color: "var(--accent-primary)",
+            strokeWidth: 2.25,
+            durationMs: transition?.enabled ? halfDur : 0,
+          });
+          drawMoveArrow(gridEl, entryPt, toPt, {
+            curved: true,
+            lift: 20,
+            dashed: true,
+            color: "var(--accent-secondary)",
+            strokeWidth: 2,
+          });
+          if (transition?.enabled) {
+            const minR = Math.min(...prevCells.map(([r]) => r));
+            const maxR = Math.max(...prevCells.map(([r]) => r));
+            const minC = Math.min(...prevCells.map(([, c]) => c));
+            const maxC = Math.max(...prevCells.map(([, c]) => c));
+            const gLeft = 6 + minC * cellSize + 5;
+            const gTop = 6 + minR * cellSize + 5;
+            const gW = (maxC - minC + 1) * cellSize - 10;
+            const gH = (maxR - minR + 1) * cellSize - 10;
+            const ghost = document.createElement("div");
+            ghost.style.cssText = `
+              position: absolute;
+              left: ${gLeft}px;
+              top: ${gTop}px;
+              width: ${gW}px;
+              height: ${gH}px;
+              border-radius: var(--radius-sm, 5px);
+              background: ${tiles[0]?.style.background || "var(--accent-primary)"};
+              border: 2px solid var(--be-tile-edge, rgba(0, 0, 0, 0.72));
+              pointer-events: none;
+              z-index: 4;
+            `;
+            gridEl.appendChild(ghost);
+            const gAnim = ghost.animate(
+              [
+                { transform: "translate(0px, 0px) scale(1)", opacity: 0.9 },
+                {
+                  transform: `translate(${(entryPt[0] - fromPt[0]).toFixed(1)}px, ${(entryPt[1] - fromPt[1]).toFixed(1)}px) scale(0.75)`,
+                  opacity: 0.15,
+                },
+              ],
+              { duration: halfDur, easing: "ease-in", fill: "forwards" }
+            );
+            const rmGhost = () => {
+              if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
+            };
+            gAnim.onfinish = rmGhost;
+            gAnim.oncancel = rmGhost;
+
+            for (const t of tiles) {
+              animatePop(t, Math.max(80, transition.durationMs - halfDur), halfDur);
+            }
+          }
+        } else {
+          if (transition?.enabled) {
+            for (const t of tiles) {
+              animatePop(t, transition.durationMs);
+            }
+          }
+          drawMoveArrow(gridEl, fromPt, toPt, {
+            curved: true,
+            lift: 20,
+            dashed: true,
+            color: "var(--accent-secondary)",
+            strokeWidth: 2,
+          });
+        }
+      }
+    }
+  }
 
   // Copy Terrain + Blocks button (handy for waypoint chaining from playback steps)
   const copyBar = document.createElement("div");

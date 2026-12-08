@@ -19,6 +19,8 @@ const state = {
   redoStacks: new Map(),
   pointerDown: false,
   dragUndoCaptured: false,
+  lastRenderedStepIdx: null,
+  lastStepTrigger: "none",
 };
 
 const MAX_UNDO_HISTORY = 100;
@@ -138,18 +140,55 @@ window.addEventListener("pointercancel", () => {
 }, true);
 
 window.addEventListener("keydown", (e) => {
-  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
   const ae = document.activeElement;
-  if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable)) {
+  if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT" || ae.isContentEditable)) {
     return;
   }
-  const key = e.key.toLowerCase();
-  if (key === "z" && !e.shiftKey) {
-    e.preventDefault();
-    performUndo();
-  } else if (key === "y" || (key === "z" && e.shiftKey)) {
-    e.preventDefault();
-    performRedo();
+
+  // Undo / Redo (Ctrl/Cmd + Z / Y)
+  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+    const key = e.key.toLowerCase();
+    if (key === "z" && !e.shiftKey) {
+      e.preventDefault();
+      performUndo();
+    } else if (key === "y" || (key === "z" && e.shiftKey)) {
+      e.preventDefault();
+      performRedo();
+    }
+    return;
+  }
+
+  // Playback keyboard navigation: Left/Right or A/D to step, Space to Play/Pause, Home/End to jump
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && isPlaybackMode()) {
+    const key = e.key;
+    if (key === "ArrowRight" || key === "d" || key === "D") {
+      e.preventDefault();
+      stopPlayback();
+      state.stepIdx = Math.min(state.steps.length - 1, state.stepIdx + 1);
+      state.lastStepTrigger = "step";
+      renderStage();
+    } else if (key === "ArrowLeft" || key === "a" || key === "A") {
+      e.preventDefault();
+      stopPlayback();
+      state.stepIdx = Math.max(0, state.stepIdx - 1);
+      state.lastStepTrigger = "step";
+      renderStage();
+    } else if (key === " ") {
+      e.preventDefault();
+      els.btnPlay.click();
+    } else if (key === "Home") {
+      e.preventDefault();
+      stopPlayback();
+      state.stepIdx = 0;
+      state.lastStepTrigger = "jump";
+      renderStage();
+    } else if (key === "End") {
+      e.preventDefault();
+      stopPlayback();
+      state.stepIdx = Math.max(0, state.steps.length - 1);
+      state.lastStepTrigger = "jump";
+      renderStage();
+    }
   }
 });
 
@@ -206,6 +245,8 @@ function clearPlayback() {
   stopPlayback();
   state.steps = [];
   state.stepIdx = 0;
+  state.lastRenderedStepIdx = null;
+  state.lastStepTrigger = "none";
   setDensityBadge(null);
   updateTransport();
 }
@@ -224,14 +265,15 @@ function updateScrubTrack() {
     els.scrubTrack.style.background = "";
     return;
   }
+  const maxIdx = total - 1;
   const stops = [];
   let startIdx = 0;
   let curColor = stepTypeColor(state.steps[0].type);
   for (let i = 1; i <= total; i++) {
     const nextColor = i < total ? stepTypeColor(state.steps[i].type) : null;
     if (nextColor !== curColor) {
-      const p0 = ((startIdx / total) * 100).toFixed(2);
-      const p1 = ((i / total) * 100).toFixed(2);
+      const p0 = startIdx === 0 ? "0.00" : (((startIdx - 0.5) / maxIdx) * 100).toFixed(2);
+      const p1 = i === total ? "100.00" : (((i - 0.5) / maxIdx) * 100).toFixed(2);
       stops.push(`${curColor} ${p0}%`, `${curColor} ${p1}%`);
       startIdx = i;
       curColor = nextColor;
@@ -296,6 +338,26 @@ async function renderStage() {
   const highlights = currentStep ? currentStep.highlights || {} : {};
   const editable = !isPlaybackMode();
 
+  const prevIdx = state.lastRenderedStepIdx;
+  const delay = Math.max(30, 830 - Number(els.speedSlider.value));
+  const delta = prevIdx !== null ? state.stepIdx - prevIdx : 0;
+  const isAdjacent = Math.abs(delta) === 1;
+  const isInteractiveTrigger = state.lastStepTrigger === "play" || state.lastStepTrigger === "step" || state.lastStepTrigger === "scrub";
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+  const transition = {
+    enabled: isPlaybackMode() && isAdjacent && isInteractiveTrigger && !reducedMotion,
+    prevStep: isPlaybackMode() && state.stepIdx > 0 ? state.steps[state.stepIdx - 1] : null,
+    fromStep: isPlaybackMode() && prevIdx !== null ? state.steps[prevIdx] : null,
+    stepType: currentStep?.type || null,
+    direction: delta > 0 ? 1 : delta < 0 ? -1 : 0,
+    durationMs: state.lastStepTrigger === "play"
+      ? Math.round(Math.min(300, Math.max(85, delay * 0.72)))
+      : state.lastStepTrigger === "scrub"
+        ? 160
+        : 220,
+    reducedMotion,
+  };
+
   const onEdit = (newState) => {
     if (!state.pointerDown || !state.dragUndoCaptured) {
       pushUndoSnapshot(state.editState);
@@ -324,17 +386,19 @@ async function renderStage() {
   if (solver.renderer === "text") {
     renderText(els.stage, solver, renderState, editable, onEdit);
   } else if (solver.renderer === "stack") {
-    renderStack(els.stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+    renderStack(els.stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition);
   } else if (solver.renderer === "custom" && solver.custom_view) {
     let mod = state.customRendererCache.get(solver.custom_view);
     if (!mod) {
       mod = await import(solver.custom_view);
       state.customRendererCache.set(solver.custom_view, mod);
     }
-    mod.render(els.stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+    mod.render(els.stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition);
   } else {
-    renderGrid(els.stage, solver, renderState, highlights, editable, onEdit);
+    renderGrid(els.stage, solver, renderState, highlights, editable, onEdit, transition);
   }
+  state.lastRenderedStepIdx = isPlaybackMode() ? state.stepIdx : null;
+  state.lastStepTrigger = "none";
   updateTransport();
 }
 
@@ -577,8 +641,9 @@ async function runSolve() {
     }
 
     if (state.steps.length > 0) {
-      // Jump to final state for instant solve, or let user scrub from 0!
-      state.stepIdx = state.steps.length - 1;
+      // Path puzzles start at step 0 (unsolved) so user can step/play forward immediately
+      state.stepIdx = state.activeSolver?.category === "Path" ? 0 : state.steps.length - 1;
+      state.lastStepTrigger = "jump";
       await renderStage();
     }
   } catch (err) {
@@ -602,6 +667,7 @@ function scheduleNextFrame() {
   const delay = Math.max(30, 830 - Number(els.speedSlider.value));
   state.playTimer = setTimeout(async () => {
     state.stepIdx += 1;
+    state.lastStepTrigger = "play";
     await renderStage();
     scheduleNextFrame();
   }, delay);
@@ -783,21 +849,25 @@ els.btnAbort.addEventListener("click", async () => {
 els.btnFirst.addEventListener("click", () => {
   stopPlayback();
   state.stepIdx = 0;
+  state.lastStepTrigger = "jump";
   renderStage();
 });
 els.btnPrev.addEventListener("click", () => {
   stopPlayback();
   state.stepIdx = Math.max(0, state.stepIdx - 1);
+  state.lastStepTrigger = "step";
   renderStage();
 });
 els.btnNext.addEventListener("click", () => {
   stopPlayback();
   state.stepIdx = Math.min(state.steps.length - 1, state.stepIdx + 1);
+  state.lastStepTrigger = "step";
   renderStage();
 });
 els.btnLast.addEventListener("click", () => {
   stopPlayback();
   state.stepIdx = Math.max(0, state.steps.length - 1);
+  state.lastStepTrigger = "jump";
   renderStage();
 });
 els.btnPlay.addEventListener("click", () => {
@@ -807,12 +877,14 @@ els.btnPlay.addEventListener("click", () => {
     if (state.stepIdx >= state.steps.length - 1) state.stepIdx = 0;
     state.playing = true;
     els.btnPlay.textContent = "Pause";
+    state.lastStepTrigger = "play";
     renderStage().then(scheduleNextFrame);
   }
 });
 els.scrubSlider.addEventListener("input", () => {
   stopPlayback();
   state.stepIdx = Number(els.scrubSlider.value);
+  state.lastStepTrigger = "scrub";
   renderStage();
 });
 

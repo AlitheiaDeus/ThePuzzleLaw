@@ -811,7 +811,7 @@ textarea:focus {
 }
 
 :root[data-theme="chalk"] .tube-wrap.src .tube-body::after {
-  border-color: var(--accent-hot);
+  border-color: var(--accent-secondary);
 }
 
 :root[data-theme="chalk"] .tube-wrap.dst .tube-body::after {
@@ -1220,11 +1220,13 @@ textarea:focus {
 }
 
 .tube-wrap.src .tube-body {
-  border-color: var(--accent-hot);
+  border-color: var(--accent-secondary);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent-secondary) 28%, transparent), var(--frame-shadow);
 }
 
 .tube-wrap.dst .tube-body {
   border-color: var(--accent-primary);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent-primary) 35%, transparent), var(--frame-shadow);
 }
 
 .tube-slot {
@@ -1383,8 +1385,8 @@ textarea:focus {
 
 .scrub-track {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: 5px;
+  right: 5px;
   height: 6px;
   border-radius: var(--radius-pill);
   background: var(--bg-surface);
@@ -1710,13 +1712,15 @@ textarea:focus {
 }
 
 .hanoi-peg-wrap.src {
-  border-color: var(--accent-hot);
-  background: color-mix(in srgb, var(--accent-hot) 10%, transparent);
+  border-color: color-mix(in srgb, var(--accent-secondary) 70%, transparent);
+  border-style: dashed;
+  background: color-mix(in srgb, var(--accent-secondary) 8%, transparent);
 }
 
 .hanoi-peg-wrap.dst {
   border-color: var(--accent-primary);
   background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent-primary) 32%, transparent);
 }
 
 .hanoi-peg-stage {
@@ -1773,4 +1777,56 @@ textarea:focus {
   font-weight: 700;
   color: var(--text-muted);
   letter-spacing: 0.4px;
+}
+
+/* Unified Path Playback Visual Cues */
+.cue-origin {
+  outline: 2px dashed color-mix(in srgb, var(--accent-secondary) 70%, transparent) !important;
+  outline-offset: -2px;
+}
+
+.cue-dest {
+  outline: 2px solid var(--accent-primary) !important;
+  outline-offset: -2px;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent-primary) 38%, transparent);
+}
+
+.cue-removed {
+  outline: 2px dashed var(--accent-hot) !important;
+  outline-offset: -2px;
+}
+
+.cue-arrow-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 6;
+}
+
+.cube-turn-badge {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 900;
+  color: #111;
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.maze-turtle {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 8;
+  line-height: 1;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
 }

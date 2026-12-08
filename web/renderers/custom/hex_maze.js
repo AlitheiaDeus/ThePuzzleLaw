@@ -1,5 +1,6 @@
 import { renderGrid } from "/renderers/grid.js";
 import { resolveColor } from "/renderers/palette.js";
+import { animatePop, animateSlide, animateStrokeDraw, createTopDownTurtleSvg } from "/renderers/motion.js";
 
 const BRUSHES = [
   { val: 0, label: "Empty", color: resolveColor("empty") },
@@ -71,9 +72,9 @@ function resizeBoard(board, nr, nc) {
   return out;
 }
 
-export function render(stage, solver, renderState, highlights, editable, onEdit) {
+export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null) {
   if (renderState?.geometry !== "Hexagonal (6-Way)") {
-    return renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+    return renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition);
   }
 
   stage.innerHTML = "";
@@ -193,6 +194,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
   ];
 
   const hiSet = new Set((highlights?.cells || []).map(([r, c]) => `${r},${c}`));
+  const prevHiSet = new Set((transition?.prevStep?.highlights?.cells || []).map(([r, c]) => `${r},${c}`));
   const hiColor =
     highlights?.color === "hot"
       ? "var(--accent-hot)"
@@ -242,6 +244,11 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
       polyOutline.setAttribute("stroke", isHi ? hiColor : "var(--border)");
       polyOutline.setAttribute("stroke-width", isHi ? "3" : "1.5");
       strokeLayer.appendChild(polyOutline);
+      if (!editable && transition?.enabled && isHi && !prevHiSet.has(`${r},${c}`)) {
+        polyOutline.style.transformBox = "fill-box";
+        polyOutline.style.transformOrigin = "center";
+        animatePop(polyOutline, Math.min(180, transition.durationMs));
+      }
 
       if (editable && hexEditMode === "tiles") {
         const polyHit = document.createElementNS(svgNS, "polygon");
@@ -387,6 +394,9 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
     pathEl.setAttribute("stroke-linejoin", "round");
     pathEl.style.pointerEvents = "none";
     strokeLayer.appendChild(pathEl);
+    if (!editable && transition?.enabled && !Array.isArray(highlights?.turtle)) {
+      animateStrokeDraw(pathEl, Math.min(360, transition.durationMs * 1.4));
+    }
   } else if (Array.isArray(highlights?.path) && highlights.path.length > 1) {
     const polyline = document.createElementNS(svgNS, "polyline");
     const pts = highlights.path.map(([r, c]) => centerOf(r, c).join(",")).join(" ");
@@ -398,6 +408,42 @@ export function render(stage, solver, renderState, highlights, editable, onEdit)
     polyline.setAttribute("stroke-linejoin", "round");
     polyline.style.pointerEvents = "none";
     strokeLayer.appendChild(polyline);
+    if (!editable && transition?.enabled && !Array.isArray(highlights?.turtle)) {
+      animateStrokeDraw(polyline, Math.min(360, transition.durationMs * 1.4));
+    }
+  }
+
+  if (!editable && Array.isArray(highlights?.turtle) && highlights.turtle.length === 2) {
+    const [tr, tc] = highlights.turtle;
+    const [tx, ty] = centerOf(tr, tc);
+    let angleDeg = 0;
+    const pathArr = Array.isArray(highlights.path) ? highlights.path : [];
+    if (pathArr.length >= 2) {
+      const [pr, pc] = pathArr[pathArr.length - 2];
+      const [px, py] = centerOf(pr, pc);
+      if (px !== tx || py !== ty) {
+        angleDeg = (Math.atan2(ty - py, tx - px) * 180) / Math.PI;
+      }
+    }
+    const sz = Math.max(18, Math.round(radius * 1.15));
+    const turtleWrap = document.createElementNS(svgNS, "g");
+    const turtleSvg = createTopDownTurtleSvg(sz, angleDeg);
+    turtleSvg.setAttribute("x", String(tx - sz / 2));
+    turtleSvg.setAttribute("y", String(ty - sz / 2));
+    turtleSvg.style.transformOrigin = `${tx}px ${ty}px`;
+    turtleWrap.appendChild(turtleSvg);
+    textLayer.appendChild(turtleWrap);
+
+    if (transition?.enabled) {
+      const fromTurtle = transition?.fromStep?.highlights?.turtle || transition?.prevStep?.highlights?.turtle;
+      if (Array.isArray(fromTurtle) && fromTurtle.length === 2) {
+        const [fr, fc] = fromTurtle;
+        if (fr !== tr || fc !== tc) {
+          const [fx, fy] = centerOf(fr, fc);
+          animateSlide(turtleWrap, fx - tx, fy - ty, transition.durationMs);
+        }
+      }
+    }
   }
 
   root.appendChild(svg);

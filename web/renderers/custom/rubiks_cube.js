@@ -1,4 +1,34 @@
 import { resolveColor } from "/renderers/palette.js";
+import { animateSlide } from "/renderers/motion.js";
+
+const ADJACENT_STRIP_SLIDE = {
+  U: { F: { row: 0, dx: -1, dy: 0 }, L: { row: 0, dx: -1, dy: 0 }, B: { row: 0, dx: -1, dy: 0 }, R: { row: 0, dx: -1, dy: 0 } },
+  D: { F: { row: 2, dx: 1, dy: 0 }, R: { row: 2, dx: 1, dy: 0 }, B: { row: 2, dx: 1, dy: 0 }, L: { row: 2, dx: 1, dy: 0 } },
+  R: { U: { col: 2, dx: 0, dy: -1 }, F: { col: 2, dx: 0, dy: -1 }, D: { col: 2, dx: 0, dy: -1 }, B: { col: 0, dx: 0, dy: 1 } },
+  L: { U: { col: 0, dx: 0, dy: 1 }, F: { col: 0, dx: 0, dy: 1 }, D: { col: 0, dx: 0, dy: 1 }, B: { col: 2, dx: 0, dy: -1 } },
+  F: { U: { row: 2, dx: 1, dy: 0 }, R: { col: 0, dx: 0, dy: 1 }, D: { row: 0, dx: -1, dy: 0 }, L: { col: 2, dx: 0, dy: -1 } },
+  B: { U: { row: 0, dx: -1, dy: 0 }, L: { col: 0, dx: 0, dy: 1 }, D: { row: 2, dx: 1, dy: 0 }, R: { col: 2, dx: 0, dy: -1 } },
+};
+
+function getStripSlideOffset(animMove, faceCode, r, c, stride) {
+  if (!animMove) return null;
+  const spec = ADJACENT_STRIP_SLIDE[animMove.face]?.[faceCode];
+  if (!spec) return null;
+  if (spec.row !== undefined && spec.row !== r) return null;
+  if (spec.col !== undefined && spec.col !== c) return null;
+  const dir = animMove.angleDeg < 0 ? -1 : 1;
+  return [-spec.dx * dir * stride, -spec.dy * dir * stride];
+}
+
+function parseCubeMove(moveStr) {
+  const m = String(moveStr || "").trim();
+  if (!m) return null;
+  const face = m[0];
+  if (!"URFDLB".includes(face)) return null;
+  if (m.endsWith("2")) return { face, angleDeg: 180, glyph: "180°" };
+  if (m.endsWith("'")) return { face, angleDeg: -90, glyph: "↺" };
+  return { face, angleDeg: 90, glyph: "↻" };
+}
 
 const COLORS = [
   { code: "W", name: "White", hex: resolveColor("white"), text: "var(--pal-ink-dark)" },
@@ -136,7 +166,7 @@ function paintSticker(faces, f, r, c, cycleOnly = false) {
   return next;
 }
 
-function build3DFace(faceCode, grid, activeFace, editable, onStickerPaint) {
+function build3DFace(faceCode, grid, activeFace, editable, onStickerPaint, turnBadge = null, turnAnimDeg = 0, animDurationMs = 0, animMove = null) {
   const faceEl = document.createElement("div");
   const isHot = activeFace === faceCode;
   faceEl.className = "cube-face" + (isHot ? " hot" : "");
@@ -150,6 +180,7 @@ function build3DFace(faceCode, grid, activeFace, editable, onStickerPaint) {
     padding: 4px;
     box-sizing: border-box;
     backface-visibility: hidden;
+    overflow: hidden;
   `;
 
   const transforms = {
@@ -160,7 +191,24 @@ function build3DFace(faceCode, grid, activeFace, editable, onStickerPaint) {
     U: "rotateX(90deg) translateZ(54px)",
     D: "rotateX(-90deg) translateZ(54px)",
   };
-  faceEl.style.transform = transforms[faceCode];
+  const baseTransform = transforms[faceCode];
+  faceEl.style.transform = baseTransform;
+
+  if (turnAnimDeg && animDurationMs > 0 && typeof faceEl.animate === "function") {
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!reduced) {
+      faceEl.animate(
+        [
+          { transform: `${baseTransform} rotateZ(${-turnAnimDeg}deg)` },
+          { transform: `${baseTransform} rotateZ(0deg)` },
+        ],
+        {
+          duration: animDurationMs,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        }
+      );
+    }
+  }
 
   for (let r = 0; r < 3; r++) {
     for (let c = 0; c < 3; c++) {
@@ -181,6 +229,13 @@ function build3DFace(faceCode, grid, activeFace, editable, onStickerPaint) {
       `;
       if (r === 1 && c === 1) {
         cell.textContent = faceCode;
+        if (turnBadge) {
+          cell.style.position = "relative";
+          const badge = document.createElement("span");
+          badge.className = "cube-turn-badge";
+          badge.textContent = turnBadge;
+          cell.appendChild(badge);
+        }
       }
       if (editable) {
         cell.title = `${faceCode}[${r},${c}] = ${code} (click to paint ${activeBrush}, right-click to cycle)`;
@@ -195,12 +250,16 @@ function build3DFace(faceCode, grid, activeFace, editable, onStickerPaint) {
         });
       }
       faceEl.appendChild(cell);
+      if (animMove && animDurationMs > 0) {
+        const off = getStripSlideOffset(animMove, faceCode, r, c, 34);
+        if (off) animateSlide(cell, off[0], off[1], animDurationMs);
+      }
     }
   }
   return faceEl;
 }
 
-export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed) {
+export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition = null) {
   stage.innerHTML = "";
   const faces = cloneFaces(renderState?.faces);
   const counts = countColors(faces);
@@ -342,8 +401,18 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     if (suppressClick) return;
     onEdit({ faces: paintSticker(faces, f, r, c, cycleOnly) });
   };
+  const moveInfo = !editable ? parseCubeMove(highlights?.move) : null;
+  const undoMove = !editable && transition?.direction < 0 ? parseCubeMove(transition?.fromStep?.highlights?.move) : null;
+  const activeFace = highlights?.face || moveInfo?.face || null;
+  const activeAnimMove = !editable && transition?.enabled
+    ? (transition.direction >= 0 ? moveInfo : undoMove ? { ...undoMove, angleDeg: -undoMove.angleDeg } : null)
+    : null;
   for (const f of FACE_NAMES) {
-    cubePivot.appendChild(build3DFace(f, faces[f], highlights?.face, editable, on3DPaint));
+    const badge = moveInfo && moveInfo.face === f ? moveInfo.glyph : null;
+    const animDeg = activeAnimMove && activeAnimMove.face === f ? activeAnimMove.angleDeg : 0;
+    cubePivot.appendChild(
+      build3DFace(f, faces[f], activeFace, editable, on3DPaint, badge, animDeg, transition?.durationMs || 0, activeAnimMove)
+    );
   }
   cubeStage.appendChild(cubePivot);
 
@@ -408,7 +477,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
 
   for (const [f, gCol, gRow] of NET_LAYOUT) {
     const faceBox = document.createElement("div");
-    const isHot = highlights?.face === f;
+    const isHot = activeFace === f;
     faceBox.className = "cube-face" + (isHot ? " hot" : "");
     faceBox.style.cssText = `
       grid-column: ${gCol + 1};
@@ -418,6 +487,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       grid-template-rows: repeat(3, 28px);
       gap: 2px;
       padding: 3px;
+      overflow: hidden;
     `;
 
     for (let r = 0; r < 3; r++) {
@@ -443,6 +513,17 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         `;
         if (r === 1 && c === 1) {
           sticker.textContent = f;
+          if (moveInfo && moveInfo.face === f) {
+            sticker.style.position = "relative";
+            const badge = document.createElement("span");
+            badge.className = "cube-turn-badge";
+            badge.textContent = moveInfo.glyph;
+            sticker.appendChild(badge);
+          }
+        }
+        if (activeAnimMove && transition?.durationMs > 0) {
+          const off = getStripSlideOffset(activeAnimMove, f, r, c, 30);
+          if (off) animateSlide(sticker, off[0], off[1], transition.durationMs);
         }
         if (editable) {
           sticker.title = `${f}[${r},${c}] = ${code} (click to paint ${activeBrush}, right-click to cycle)`;

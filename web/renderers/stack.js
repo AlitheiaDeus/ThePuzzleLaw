@@ -1,4 +1,5 @@
 import { PALETTE_ORDER, INITIAL_HINT_MAP, resolveColor } from "/renderers/palette.js";
+import { animateStackTransfer, animateDropIn, drawMoveArrow } from "/renderers/motion.js";
 
 const TUBE_COLORS = PALETTE_ORDER;
 const COLOR_INITIAL_HINTS = INITIAL_HINT_MAP;
@@ -304,7 +305,7 @@ function collectBoardTokens(tubes) {
   return ordered;
 }
 
-function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed) {
+function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition = null) {
   stage.innerHTML = "";
   const tubes = Array.isArray(renderState?.tubes) ? renderState.tubes : [];
   const caps = Array.isArray(renderState?.capacities)
@@ -557,6 +558,9 @@ function render(stage, solver, renderState, highlights, editable, onEdit, setSol
     rack.appendChild(makeInsertBtn(0));
   }
 
+  const tubeBodyEls = [];
+  const tubeSlotEls = [];
+
   tubes.forEach((tube, idx) => {
     const wrap = document.createElement("div");
     wrap.className = "tube-wrap";
@@ -623,6 +627,8 @@ function render(stage, solver, renderState, highlights, editable, onEdit, setSol
     const body = document.createElement("div");
     body.className = "tube-body";
     body.style.height = `${cap * 31 + 12}px`;
+    tubeBodyEls[idx] = body;
+    tubeSlotEls[idx] = [];
 
     let filledCount = 0;
     for (let s = 0; s < cap; s++) {
@@ -674,6 +680,9 @@ function render(stage, solver, renderState, highlights, editable, onEdit, setSol
       }
 
       body.appendChild(slotEl);
+      if (hasVal) {
+        tubeSlotEls[idx].push(slotEl);
+      }
     }
 
     const lbl = document.createElement("div");
@@ -772,6 +781,94 @@ function render(stage, solver, renderState, highlights, editable, onEdit, setSol
 
   stage.appendChild(rack);
 
+  if (!editable && highlights.src != null && highlights.dst != null) {
+    const srcBody = tubeBodyEls[highlights.src];
+    const dstBody = tubeBodyEls[highlights.dst];
+    if (srcBody && dstBody) {
+      const rackRect = rack.getBoundingClientRect();
+      const srcRect = srcBody.getBoundingClientRect();
+      const dstRect = dstBody.getBoundingClientRect();
+      if (rackRect.width > 0 && srcRect.width > 0 && dstRect.width > 0) {
+        const srcMouth = [srcRect.left - rackRect.left + srcRect.width / 2, srcRect.top - rackRect.top - 4];
+        const dstMouth = [dstRect.left - rackRect.left + dstRect.width / 2, dstRect.top - rackRect.top - 4];
+        const dstSlots = tubeSlotEls[highlights.dst] || [];
+        const pouredColor = dstSlots[dstSlots.length - 1]?.style.background || "var(--accent-primary)";
+        drawMoveArrow(rack, srcMouth, dstMouth, {
+          curved: true,
+          lift: 28,
+          color: pouredColor,
+          strokeWidth: 2.5,
+          durationMs: transition?.enabled ? transition.durationMs : 0,
+        });
+      }
+    }
+
+    if (transition?.enabled) {
+      let sourceIdx = highlights.src;
+      let targetIdx = highlights.dst;
+      let amount = Math.max(1, Number(highlights.amount || 1));
+      if (transition.direction < 0 && transition.fromStep?.highlights?.src != null) {
+        sourceIdx = transition.fromStep.highlights.dst;
+        targetIdx = transition.fromStep.highlights.src;
+        amount = Math.max(1, Number(transition.fromStep.highlights.amount || 1));
+      }
+      const targetSlots = tubeSlotEls[targetIdx] || [];
+      const landed = targetSlots.slice(-amount);
+      const liftDur = Math.max(60, Math.round(transition.durationMs * 0.45));
+      const dropDelay = Math.round(transition.durationMs * 0.42);
+      const dropDur = Math.max(70, transition.durationMs - dropDelay);
+
+      // Step 1: Pick up / lift liquid out of source tube
+      const srcEl = tubeBodyEls[sourceIdx];
+      if (srcEl && landed.length > 0) {
+        const rackRect = rack.getBoundingClientRect();
+        const srcRect = srcEl.getBoundingClientRect();
+        if (rackRect.width > 0 && srcRect.width > 0) {
+          const ghost = document.createElement("div");
+          const topSlot = landed[landed.length - 1];
+          const w = Math.max(24, srcRect.width - 12);
+          const h = Math.min(srcRect.height - 12, landed.length * 28);
+          ghost.style.cssText = `
+            position: absolute;
+            left: ${srcRect.left - rackRect.left + 6}px;
+            top: ${srcRect.top - rackRect.top + 6}px;
+            width: ${w}px;
+            height: ${h}px;
+            border-radius: var(--radius-sm);
+            background: ${topSlot.style.background || "var(--accent-primary)"};
+            color: ${topSlot.style.color || "#111"};
+            display: grid;
+            place-items: center;
+            font-family: var(--font-mono);
+            font-size: 12px;
+            font-weight: 700;
+            pointer-events: none;
+            z-index: 7;
+          `;
+          ghost.textContent = topSlot.textContent;
+          rack.appendChild(ghost);
+          const gAnim = ghost.animate(
+            [
+              { transform: "translateY(0px) scale(1)", opacity: 0.95 },
+              { transform: "translateY(-34px) scale(0.92)", opacity: 0 },
+            ],
+            { duration: liftDur, easing: "ease-out", fill: "forwards" }
+          );
+          const rm = () => {
+            if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
+          };
+          gAnim.onfinish = rm;
+          gAnim.oncancel = rm;
+        }
+      }
+
+      // Step 2: Drop landed tile(s) into destination tube
+      landed.forEach((slotEl, i) => {
+        animateDropIn(slotEl, 18, dropDur, dropDelay + i * 24);
+      });
+    }
+  }
+
   if (editable) {
     const banner = document.createElement("div");
     if (validation.errors.length > 0) {
@@ -800,7 +897,7 @@ function hanoiPegName(idx) {
   return idx < 26 ? String.fromCharCode(65 + idx) : String(idx + 1);
 }
 
-function renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed) {
+function renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition = null) {
   stage.innerHTML = "";
   const sm = solver.stack_meta || {};
   const minPegs = sm.min_pegs ?? 3;
@@ -889,6 +986,9 @@ function renderHanoi(stage, solver, renderState, highlights, editable, onEdit, s
   const minDiskW = Math.max(42, Math.floor(maxDiskW * 0.34));
   const stageH = Math.max(140, numDisks * 28 + 26);
 
+  const pegStageEls = [];
+  const pegDiskEls = [];
+
   pegs.forEach((peg, pIdx) => {
     const wrap = document.createElement("div");
     wrap.className = "hanoi-peg-wrap";
@@ -900,6 +1000,8 @@ function renderHanoi(stage, solver, renderState, highlights, editable, onEdit, s
     pegStage.className = "hanoi-peg-stage";
     pegStage.style.width = `${maxDiskW + 12}px`;
     pegStage.style.height = `${stageH}px`;
+    pegStageEls[pIdx] = pegStage;
+    pegDiskEls[pIdx] = [];
 
     const rod = document.createElement("div");
     rod.className = "hanoi-rod";
@@ -916,6 +1018,7 @@ function renderHanoi(stage, solver, renderState, highlights, editable, onEdit, s
       disk.style.background = resolveColor((d - 1) % PALETTE_ORDER.length);
       disk.textContent = String(d);
       pegStage.appendChild(disk);
+      pegDiskEls[pIdx].push(disk);
     }
 
     const lbl = document.createElement("div");
@@ -964,12 +1067,57 @@ function renderHanoi(stage, solver, renderState, highlights, editable, onEdit, s
   });
 
   stage.appendChild(rack);
+
+  if (!editable && highlights?.src != null && highlights?.dst != null) {
+    const srcStage = pegStageEls[highlights.src];
+    const dstStage = pegStageEls[highlights.dst];
+    const rackRect = rack.getBoundingClientRect();
+    if (srcStage && dstStage && rackRect.width > 0) {
+      const srcRect = srcStage.getBoundingClientRect();
+      const dstRect = dstStage.getBoundingClientRect();
+      if (srcRect.width > 0 && dstRect.width > 0) {
+        const fromPt = [srcRect.left - rackRect.left + srcRect.width / 2, srcRect.top - rackRect.top + 6];
+        const toPt = [dstRect.left - rackRect.left + dstRect.width / 2, dstRect.top - rackRect.top + 6];
+        drawMoveArrow(rack, fromPt, toPt, {
+          curved: true,
+          lift: 24,
+          color: "var(--accent-primary)",
+          strokeWidth: 2.5,
+          durationMs: transition?.enabled ? transition.durationMs : 0,
+        });
+      }
+    }
+
+    if (transition?.enabled) {
+      let fromPeg = highlights.src;
+      let toPeg = highlights.dst;
+      if (transition.direction < 0 && transition.fromStep?.highlights?.src != null) {
+        fromPeg = transition.fromStep.highlights.dst;
+        toPeg = transition.fromStep.highlights.src;
+      }
+      const disksOnTo = pegDiskEls[toPeg] || [];
+      const movedDisk = disksOnTo[disksOnTo.length - 1];
+      const fromStage = pegStageEls[fromPeg];
+      if (movedDisk && fromStage) {
+        const fromRect = fromStage.getBoundingClientRect();
+        const diskRect = movedDisk.getBoundingClientRect();
+        if (fromRect.width > 0 && diskRect.width > 0) {
+          const dxPx = fromRect.left + fromRect.width / 2 - (diskRect.left + diskRect.width / 2);
+          const srcStackHeight = ((pegs[fromPeg] || []).length + 1) * 26;
+          const origTop = fromRect.bottom - 10 - srcStackHeight;
+          const dyPx = origTop - diskRect.top;
+          const clearanceY = Math.round(fromRect.top - diskRect.top - 16);
+          animateStackTransfer(movedDisk, dxPx, dyPx, clearanceY, transition.durationMs);
+        }
+      }
+    }
+  }
 }
 
-export function renderStack(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed) {
+export function renderStack(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition = null) {
   const style = solver.stack_meta?.style || "tube";
   if (style === "hanoi") {
-    return renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+    return renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition);
   }
-  return render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+  return render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition);
 }

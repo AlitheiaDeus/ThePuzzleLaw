@@ -432,7 +432,7 @@ def solve(
     yield {
         "type": "start",
         "state": snap(),
-        "highlights": {"cells": [list(start), list(goal)], "color": "secondary"},
+        "highlights": {"cells": [list(start), list(goal)], "turtle": list(start), "color": "secondary"},
         "desc": f"{algo} ({movement}, tie={tie_breaker}) from {start} to {goal}",
         "stats": {"explored": 0, "movement": movement, "tie_breaker": tie_breaker},
     }
@@ -715,21 +715,6 @@ def solve(
                     f = ng + heuristic(nr, nc)
                     heapq.heappush(pq, (round(f, 9), round(nt, 9), ng, counter, nxt_key))
 
-    # Emit sampled frontier exploration steps so [EXPLORE] search progression is visible
-    total_exp = len(explored_cells)
-    if total_exp > 1:
-        stride = max(1, total_exp // 10)
-        for idx in range(stride, total_exp, stride):
-            if should_abort():
-                return
-            yield {
-                "type": "explore",
-                "state": snap(),
-                "highlights": {"cells": [[pr, pc] for pr, pc in explored_cells[:idx]], "color": "secondary"},
-                "desc": f"{algo} expanded {idx}/{total_exp} frontier cells",
-                "stats": {"explored": idx, "total_explored": total_exp},
-            }
-
     if goal_key is None:
         yield {
             "type": "failed",
@@ -748,6 +733,26 @@ def solve(
     path.reverse()
 
     curved = use_quarter_arc or tie_breaker in ("Corner Arc", "Quarter-Arc")
+
+    for i in range(1, len(path) - 1):
+        if should_abort():
+            return
+        sub_path = path[: i + 1]
+        sub_svg = _build_hex_path_svg(sub_path, tie_breaker) if is_hex else _build_path_svg(sub_path, curved=curved)
+        yield {
+            "type": "explore",
+            "state": snap(),
+            "highlights": {
+                "cells": [path[i]],
+                "path": sub_path,
+                "path_svg": sub_svg,
+                "turtle": path[i],
+                "color": "primary",
+            },
+            "desc": f"Step {i}/{len(path) - 1}: Walk to ({path[i][0]}, {path[i][1]})",
+            "stats": {"step": i, "total_steps": len(path) - 1, "explored": len(explored_cells)},
+        }
+
     path_svg = _build_hex_path_svg(path, tie_breaker) if is_hex else _build_path_svg(path, curved=curved)
 
     tied_paths: List[List[List[int]]] = []
@@ -779,6 +784,7 @@ def solve(
             "cells": path,
             "path": path,
             "path_svg": path_svg,
+            "turtle": path[-1],
             "tied_paths": tied_paths,
             "tied_paths_svg": tied_paths_svg,
             "color": "primary",

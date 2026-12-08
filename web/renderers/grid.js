@@ -1,4 +1,13 @@
 import { resolveColor, zoneTint } from "/renderers/palette.js";
+import {
+  animateSlide,
+  animatePegJump,
+  animatePop,
+  animateGhostFade,
+  drawMoveArrow,
+  animateStrokeDraw,
+  createTopDownTurtleSvg,
+} from "/renderers/motion.js";
 
 const BLOCK_TOKEN_BRUSHES = [
   { token: "o", label: "Erase", kind: "erase" },
@@ -121,7 +130,7 @@ function resizeMatrix(mat, rows, cols, fillVal) {
   return out;
 }
 
-export function renderGrid(stage, solver, renderState, highlights, editable, onEdit) {
+export function renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition = null) {
   stage.innerHTML = "";
   const board = renderState?.board;
   if (!Array.isArray(board) || board.length === 0) {
@@ -730,11 +739,13 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
   const boxH = renderState.box_h || gm.box_h || 0;
   const zones = renderState.zones || null;
   const clues = renderState.clues || null;
+  const cellEls = Array.from({ length: rows }, () => Array(cols).fill(null));
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const val = board[r][c];
       const cell = document.createElement("div");
+      cellEls[r][c] = cell;
       cell.className = "grid-cell";
       if (cellShape === "peg") cell.classList.add("shape-peg");
       else if (cellShape === "circle" && val !== (gm.empty_val ?? 0)) cell.classList.add("shape-circle");
@@ -1004,9 +1015,10 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
   }
 
   // Optional SVG overlay for Maze Edge Walls + Path / Quarter-Arc curves + Numberlink Pipes
+  const isPathSolver = !canEdit && solver.category === "Path";
   const hasEdgeWalls = Array.isArray(renderState.h_walls) && Array.isArray(renderState.v_walls);
   const hasSvgPath = Array.isArray(highlights.path_svg) && highlights.path_svg.length > 0;
-  const hasPath = Array.isArray(highlights.path) && highlights.path.length > 1;
+  const hasPath = Array.isArray(highlights.path) && highlights.path.length > 1 && solver.slug !== "peg_solitaire";
   const isPipeMode = cellShape === "pipe";
 
   if (hasEdgeWalls || hasSvgPath || hasPath || isPipeMode) {
@@ -1225,6 +1237,9 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
       pathEl.setAttribute("stroke-linejoin", "round");
       pathEl.style.pointerEvents = "none";
       svg.appendChild(pathEl);
+      if (isPathSolver && transition?.enabled && !Array.isArray(highlights.turtle)) {
+        animateStrokeDraw(pathEl, Math.min(360, transition.durationMs * 1.4));
+      }
     } else if (hasPath) {
       const pathStroke =
         highlights.color === "hot"
@@ -1244,9 +1259,207 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
       poly.setAttribute("stroke-linejoin", "round");
       poly.style.pointerEvents = "none";
       svg.appendChild(poly);
+      if (isPathSolver && transition?.enabled && !Array.isArray(highlights.turtle)) {
+        animateStrokeDraw(poly, Math.min(360, transition.durationMs * 1.4));
+      }
     }
 
     boardEl.appendChild(svg);
+  }
+
+  // Unified visual cues & motion for Path grid solvers
+  if (isPathSolver) {
+    const pitch = cellSize + 3;
+    const cellCenter = (r, c) => [10 + c * pitch + cellSize / 2, 10 + r * pitch + cellSize / 2];
+
+    if (solver.slug === "sliding_tile") {
+      const refBoard = transition?.prevStep?.state?.board;
+      if (Array.isArray(refBoard) && refBoard.length === rows) {
+        const emptyVal = gm.empty_val ?? 0;
+        let fromPos = null;
+        let toPos = null;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            if (refBoard[r][c] !== emptyVal && board[r][c] === emptyVal) fromPos = [r, c];
+            if (refBoard[r][c] === emptyVal && board[r][c] !== emptyVal) toPos = [r, c];
+          }
+        }
+        if (fromPos && toPos && refBoard[fromPos[0]][fromPos[1]] === board[toPos[0]][toPos[1]]) {
+          const [r0, c0] = fromPos;
+          const [r1, c1] = toPos;
+          const origEl = cellEls[r0]?.[c0];
+          const destEl = cellEls[r1]?.[c1];
+          if (origEl) {
+            origEl.classList.remove("hl-primary", "hl-secondary", "hl-hot");
+            origEl.classList.add("cue-origin");
+          }
+          if (destEl) {
+            destEl.classList.remove("hl-primary", "hl-secondary", "hl-hot");
+            destEl.classList.add("cue-dest");
+            if (transition?.enabled) {
+              animateSlide(destEl, (c0 - c1) * pitch, (r0 - r1) * pitch, transition.durationMs);
+            }
+          }
+          drawMoveArrow(boardEl, cellCenter(r0, c0), cellCenter(r1, c1), {
+            color: "var(--accent-primary)",
+            strokeWidth: 2.25,
+            durationMs: transition?.enabled ? transition.durationMs : 0,
+          });
+        }
+      }
+    } else if (solver.slug === "peg_solitaire") {
+      if (Array.isArray(highlights.path) && highlights.path.length === 2) {
+        const fromPos = highlights.path[0];
+        const toPos = highlights.path[1];
+        const midPos = [Math.round((fromPos[0] + toPos[0]) / 2), Math.round((fromPos[1] + toPos[1]) / 2)];
+        const [r0, c0] = fromPos;
+        const [r1, c1] = toPos;
+        const [mr, mc] = midPos;
+        const origEl = cellEls[r0]?.[c0];
+        const destEl = cellEls[r1]?.[c1];
+        const midEl = cellEls[mr]?.[mc];
+
+        for (const el of [origEl, destEl, midEl]) {
+          if (el) el.classList.remove("hl-primary", "hl-secondary", "hl-hot");
+        }
+        if (origEl) origEl.classList.add("cue-origin");
+        if (destEl) destEl.classList.add("cue-dest");
+        if (midEl) midEl.classList.add("cue-removed");
+
+        if (transition?.enabled) {
+          const pegEl = destEl?.querySelector(".peg-piece");
+          if (pegEl && transition.direction >= 0) {
+            animatePegJump(pegEl, (c0 - c1) * pitch, (r0 - r1) * pitch, Math.round(cellSize * 0.42), transition.durationMs);
+          } else if (origEl?.querySelector(".peg-piece") && transition.direction < 0) {
+            const backPeg = origEl.querySelector(".peg-piece");
+            animatePegJump(backPeg, (c1 - c0) * pitch, (r1 - r0) * pitch, Math.round(cellSize * 0.42), transition.durationMs);
+          }
+          if (midEl && transition.direction >= 0) {
+            const pegSz = Math.round(cellSize * 0.72);
+            const off = Math.round((cellSize - pegSz) / 2);
+            animateGhostFade(
+              midEl,
+              {
+                left: off,
+                top: off,
+                width: pegSz,
+                height: pegSz,
+                borderRadius: "50%",
+                background: "var(--accent-hot)",
+              },
+              Math.round(transition.durationMs * 0.35),
+              Math.round(transition.durationMs * 0.35)
+            );
+          }
+        }
+
+        drawMoveArrow(boardEl, cellCenter(r0, c0), cellCenter(r1, c1), {
+          curved: true,
+          lift: Math.max(14, Math.round(cellSize * 0.38)),
+          color: "var(--accent-primary)",
+          strokeWidth: 2.5,
+          durationMs: transition?.enabled ? transition.durationMs : 0,
+        });
+      }
+    } else if (solver.slug === "flood") {
+      const refBoard = transition?.prevStep?.state?.board;
+      if (Array.isArray(refBoard) && refBoard.length === rows) {
+        const changed = [];
+        const changedSet = new Set();
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            if (refBoard[r][c] !== board[r][c]) {
+              changed.push([r, c]);
+              changedSet.add(`${r},${c}`);
+            }
+          }
+        }
+        // BFS distance from previous flood component for a smooth outward wave
+        const distMap = new Map();
+        if (changed.length > 0) {
+          const oldColor = refBoard[0][0];
+          const prevSeen = new Set(["0,0"]);
+          const q = [[0, 0]];
+          while (q.length > 0) {
+            const [cr, cc] = q.shift();
+            distMap.set(`${cr},${cc}`, 0);
+            for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+              const nr = cr + dr;
+              const nc = cc + dc;
+              const nk = `${nr},${nc}`;
+              if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !prevSeen.has(nk) && refBoard[nr][nc] === oldColor) {
+                prevSeen.add(nk);
+                q.push([nr, nc]);
+              }
+            }
+          }
+          const waveQ = Array.from(prevSeen).map((k) => k.split(",").map(Number));
+          while (waveQ.length > 0) {
+            const [cr, cc] = waveQ.shift();
+            const d = distMap.get(`${cr},${cc}`) ?? 0;
+            for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+              const nr = cr + dr;
+              const nc = cc + dc;
+              const nk = `${nr},${nc}`;
+              if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && changedSet.has(nk) && !distMap.has(nk)) {
+                distMap.set(nk, d + 1);
+                waveQ.push([nr, nc]);
+              }
+            }
+          }
+        }
+        changed.forEach(([r, c]) => {
+          const el = cellEls[r]?.[c];
+          if (!el) return;
+          el.classList.remove("hl-primary", "hl-secondary", "hl-hot");
+          el.classList.add("cue-dest");
+          if (transition?.enabled) {
+            const dist = distMap.get(`${r},${c}`) ?? 1;
+            const stagger = Math.min(180, dist * 32);
+            animatePop(el, transition.durationMs, stagger);
+          }
+        });
+      }
+    } else if (solver.slug === "maze_navigator") {
+      if (Array.isArray(highlights.turtle) && highlights.turtle.length === 2) {
+        const [tr, tc] = highlights.turtle;
+        const [cx, cy] = cellCenter(tr, tc);
+        let angleDeg = 0;
+        const pathArr = Array.isArray(highlights.path) ? highlights.path : [];
+        if (pathArr.length >= 2) {
+          const [pr, pc] = pathArr[pathArr.length - 2];
+          if (pr !== tr || pc !== tc) {
+            angleDeg = (Math.atan2(tr - pr, tc - pc) * 180) / Math.PI;
+          }
+        }
+        const turtleEl = document.createElement("div");
+        turtleEl.className = "maze-turtle";
+        turtleEl.style.left = `${cx - cellSize / 2}px`;
+        turtleEl.style.top = `${cy - cellSize / 2}px`;
+        turtleEl.style.width = `${cellSize}px`;
+        turtleEl.style.height = `${cellSize}px`;
+        turtleEl.appendChild(createTopDownTurtleSvg(Math.max(18, Math.round(cellSize * 0.76)), angleDeg));
+        boardEl.appendChild(turtleEl);
+
+        if (transition?.enabled) {
+          const fromTurtle = transition?.fromStep?.highlights?.turtle || transition?.prevStep?.highlights?.turtle;
+          if (Array.isArray(fromTurtle) && fromTurtle.length === 2) {
+            const [fr, fc] = fromTurtle;
+            if (fr !== tr || fc !== tc) {
+              animateSlide(turtleEl, (fc - tc) * pitch, (fr - tr) * pitch, transition.durationMs);
+            }
+          }
+        }
+      } else if (transition?.enabled) {
+        const prevSet = new Set((transition?.prevStep?.highlights?.cells || []).map(([r, c]) => `${r},${c}`));
+        for (const [r, c] of highlights.cells || []) {
+          if (!prevSet.has(`${r},${c}`)) {
+            const el = cellEls[r]?.[c];
+            if (el) animatePop(el, Math.min(180, transition.durationMs), 0);
+          }
+        }
+      }
+    }
   }
 
   // Nonogram outer clues wrapper (with clickable clue editing in Edit mode)
