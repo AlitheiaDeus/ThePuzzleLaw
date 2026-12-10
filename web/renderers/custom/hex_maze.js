@@ -4,7 +4,6 @@ import { resolveColor } from "/renderers/palette.js";
 import { animatePop, animateSlide, animateStrokeDraw, createTopDownTurtleSvg } from "/renderers/motion.js";
 
 const BRUSHES = [
-  { val: 0, label: "Empty", color: resolveColor("empty") },
   { val: 1, label: "Wall (█)", color: resolveColor("wall") },
   { val: 2, label: "Start (S)", color: resolveColor("green") },
   { val: 3, label: "Goal (G)", color: resolveColor("yellow") },
@@ -64,13 +63,8 @@ function sharedSegment(vertsA, vertsB) {
   return [pairs[0].pt, pairs[1].pt];
 }
 
-function resizeBoard(board, nr, nc) {
-  const out = Array.from({ length: nr }, (_, r) =>
-    Array.from({ length: nc }, (_, c) => (board?.[r]?.[c] !== undefined ? board[r][c] : 0))
-  );
-  if (!out.some((row) => row.includes(2))) out[0][0] = 2;
-  if (!out.some((row) => row.includes(3))) out[nr - 1][nc - 1] = 3;
-  return out;
+function resizeBoard(nr, nc) {
+  return Array.from({ length: nr }, () => Array(nc).fill(0));
 }
 
 export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null, panelTools = null) {
@@ -118,12 +112,16 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
 
     bar.appendChild(
       makeDimSelect("Rows", rows, (nr) => {
-        onEdit({ ...renderState, board: resizeBoard(board, nr, cols) });
+        const next = { ...renderState, board: resizeBoard(nr, cols) };
+        delete next.hex_walls;
+        onEdit(next);
       })
     );
     bar.appendChild(
       makeDimSelect("Cols", cols, (nc) => {
-        onEdit({ ...renderState, board: resizeBoard(board, rows, nc) });
+        const next = { ...renderState, board: resizeBoard(rows, nc) };
+        delete next.hex_walls;
+        onEdit(next);
       })
     );
 
@@ -210,6 +208,9 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
   svg.setAttribute("class", "puzzle-svg-board hex-maze-svg");
   svg.setAttribute("viewBox", `0 0 ${svgW} ${svgH}`);
   svg.style.cssText = `width:min(100%, ${svgW}px); height:auto; max-height:460px; padding:6px;`;
+  if (editable) {
+    svg.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
 
   const fillLayer = document.createElementNS(svgNS, "g");
   fillLayer.setAttribute("class", "theme-fill-layer");
@@ -353,9 +354,10 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
             else delete nextState.hex_walls;
             onEdit(nextState);
           };
+          hit.addEventListener("contextmenu", (e) => e.preventDefault());
           hit.addEventListener("pointerdown", (e) => {
             e.preventDefault();
-            const shouldAdd = !hexWalls.has(key);
+            const shouldAdd = e.button === 2 ? false : !hexWalls.has(key);
             beginDragPaint(`hexw:${key}`, shouldAdd);
             applyHexWall(shouldAdd);
           });

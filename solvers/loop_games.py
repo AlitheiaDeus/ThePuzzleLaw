@@ -12,32 +12,12 @@ META: Dict[str, Any] = {
     "renderer": "custom",
     "custom_view": "/renderers/custom/loop_board.js",
     "description": "Solves Slitherlink single-loop lattice puzzles with numerical cell clues (0-3).",
-    "presets": {
-        "4x4": {
-            "rows": 4,
-            "cols": 4,
-            "cell_clues": [
-                [2, 2, 2, None],
-                [2, None, 2, 2],
-                [2, 2, None, 2],
-                [None, 2, 2, 2],
-            ],
-            "h_edges": [[0] * 4 for _ in range(5)],
-            "v_edges": [[0] * 5 for _ in range(4)],
-        },
-        "5x5": {
-            "rows": 5,
-            "cols": 5,
-            "cell_clues": [
-                [2, None, 2, None, 1],
-                [None, 3, None, 2, None],
-                [2, None, 2, None, 2],
-                [None, 2, None, 3, None],
-                [1, None, 2, None, 2],
-            ],
-            "h_edges": [[0] * 5 for _ in range(6)],
-            "v_edges": [[0] * 6 for _ in range(5)],
-        },
+    "initial_state": {
+        "rows": 5,
+        "cols": 5,
+        "cell_clues": [[None] * 5 for _ in range(5)],
+        "h_edges": [[0] * 5 for _ in range(6)],
+        "v_edges": [[0] * 6 for _ in range(5)],
     },
     "params": [
         {

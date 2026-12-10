@@ -21,30 +21,10 @@ META: Dict[str, Any] = {
     "renderer": "stack",
     "stack_meta": {"style": "tube"},
     "description": "A* pouring solver with variable tube capacities and symmetry-breaking pruning.",
-    "presets": {
-        "5 Tubes": {
-            "capacities": [4, 4, 4, 4, 4],
-            "allow_split_colors": False,
-            "tubes": [
-                [0, 1, 2, 0],
-                [2, 0, 1, 2],
-                [1, 2, 0, 1],
-                [],
-                [],
-            ],
-        },
-        "6 Tubes": {
-            "capacities": [4, 4, 4, 4, 3, 3],
-            "allow_split_colors": False,
-            "tubes": [
-                [0, 1, 2, 3],
-                [3, 2, 1, 0],
-                [0, 2, 1, 3],
-                [1, 3, 0, 2],
-                [],
-                [],
-            ],
-        },
+    "initial_state": {
+        "capacities": [4, 4, 4, 4],
+        "allow_split_colors": False,
+        "tubes": [[], [], [], []],
     },
     "params": [
         {"key": "allow_split_colors", "label": "Allow Split Colors", "type": "bool", "default": False}

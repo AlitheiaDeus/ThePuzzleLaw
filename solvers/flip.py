@@ -21,29 +21,8 @@ META: Dict[str, Any] = {
         "min_dim": 2,
         "max_dim": 10,
     },
-    "presets": {
-        "3x3": {
-            "board": [
-                [1, 0, 1],
-                [0, 0, 0],
-                [1, 0, 1],
-            ]
-        },
-        "5x5": {
-            "board": [
-                [0, 0, 1, 0, 0],
-                [0, 1, 1, 1, 0],
-                [1, 1, 0, 1, 1],
-                [0, 1, 1, 1, 0],
-                [0, 0, 1, 0, 0],
-            ]
-        },
-        "5x5 Full": {
-            "board": [[1] * 5 for _ in range(5)],
-        },
-        "9x9": {
-            "board": [[1] * 9 for _ in range(9)],
-        },
+    "initial_state": {
+        "board": [[0] * 5 for _ in range(5)],
     },
     "params": [],
 }

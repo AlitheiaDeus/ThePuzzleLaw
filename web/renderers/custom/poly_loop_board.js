@@ -245,6 +245,9 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
   svg.setAttribute("width", String(width));
   svg.setAttribute("height", String(height));
   svg.style.userSelect = "none";
+  if (editable) {
+    svg.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
 
   const strokeLayer = document.createElementNS(ns, "g");
   strokeLayer.setAttribute("class", "theme-stroke-layer");
@@ -291,7 +294,11 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       poly.addEventListener("click", () => cycleClue(1));
       poly.addEventListener("contextmenu", (ev) => {
         ev.preventDefault();
-        cycleClue(-1);
+        if (f.clue !== null && f.clue !== undefined) {
+          const next = JSON.parse(JSON.stringify(renderState));
+          next.faces[fi].clue = null;
+          onEdit(next);
+        }
       });
     }
     hitLayer.appendChild(poly);
@@ -362,6 +369,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         next.edge_values[ei] = targetVal;
         onEdit(next);
       };
+      hit.addEventListener("contextmenu", (ev) => ev.preventDefault());
       hit.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         const targetVal = e.button === 2 ? 0 : (val === 0 ? 1 : val === 1 ? -1 : 0);
@@ -371,12 +379,6 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       hit.addEventListener("pointerenter", () => {
         const targetVal = continueDragPaint(`pe:${ei}`);
         if (targetVal !== null) applyPolyEdge(targetVal);
-      });
-      hit.addEventListener("contextmenu", (ev) => {
-        ev.preventDefault();
-        const next = JSON.parse(JSON.stringify(renderState));
-        next.edge_values[ei] = val === -1 ? 0 : -1;
-        onEdit(next);
       });
       hitLayer.appendChild(hit);
     }

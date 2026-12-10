@@ -5,37 +5,44 @@ import pytest
 
 from app.registry import discover_solvers
 from app.runner import run_solver_sync
+from tests.scenarios import SCENARIOS
 
 SOLVERS = discover_solvers()
 
 
-ALL_PRESET_CASES = [
-    (slug, preset_name)
+ALL_SCENARIO_CASES = [
+    (slug, scenario_name)
     for slug in sorted(SOLVERS.keys())
-    for preset_name in SOLVERS[slug].meta["presets"]
+    for scenario_name in SCENARIOS[slug]
 ]
 
 
-@pytest.mark.parametrize("slug,preset_name", ALL_PRESET_CASES)
-def test_solver_all_presets_solve(slug: str, preset_name: str):
+def test_every_solver_has_scenarios():
+    assert set(SCENARIOS.keys()) == set(SOLVERS.keys())
+    for slug, cases in SCENARIOS.items():
+        assert isinstance(cases, dict) and len(cases) >= 1, f"{slug} missing scenarios"
+
+
+@pytest.mark.parametrize("slug,scenario_name", ALL_SCENARIO_CASES)
+def test_solver_all_scenarios_solve(slug: str, scenario_name: str):
     entry = SOLVERS[slug]
-    initial_state = copy.deepcopy(entry.meta["presets"][preset_name])
+    initial_state = copy.deepcopy(SCENARIOS[slug][scenario_name])
     params = {p["key"]: p.get("default") for p in entry.meta.get("params", [])}
     for key in params:
         if key in initial_state:
             params[key] = initial_state[key]
 
     result = run_solver_sync(entry, initial_state, params)
-    assert result["ok"] is True, f"{slug} [{preset_name}] raised error: {result.get('error')}"
+    assert result["ok"] is True, f"{slug} [{scenario_name}] raised error: {result.get('error')}"
     steps = result["steps"]
-    assert len(steps) >= 2, f"{slug} [{preset_name}] yielded too few steps ({len(steps)})"
+    assert len(steps) >= 2, f"{slug} [{scenario_name}] yielded too few steps ({len(steps)})"
     assert steps[0]["type"] == "start"
-    assert steps[-1]["type"] == "solution", f"{slug} [{preset_name}] ended with {steps[-1]['type']}: {steps[-1]['desc']}"
+    assert steps[-1]["type"] == "solution", f"{slug} [{scenario_name}] ended with {steps[-1]['type']}: {steps[-1]['desc']}"
 
 
 def test_cooperative_abort_stops_immediately():
     entry = SOLVERS["sudoku"]
-    first_preset = next(iter(entry.meta["presets"].values()))
+    first_preset = next(iter(SCENARIOS["sudoku"].values()))
     initial_state = copy.deepcopy(first_preset)
     steps = list(entry.solve(initial_state, {}, lambda: True))
     # Only the initial start step should be yielded before abort check triggers
@@ -120,7 +127,7 @@ def test_unsolvable_diagnostics():
 
 def test_chess_attack_tactics_and_logs():
     entry = SOLVERS["chess_attack"]
-    preset = copy.deepcopy(entry.meta["presets"]["6x6 Rook+King"])
+    preset = copy.deepcopy(SCENARIOS["chess_attack"]["6x6 Rook+King"])
     res = run_solver_sync(entry, preset, {"piece_type": "Rook + King", "stars_per_unit": "1"})
     assert res["ok"] is True
     assert res["steps"][-1]["type"] == "solution"
@@ -130,7 +137,7 @@ def test_chess_attack_tactics_and_logs():
 
 def test_maze_geometries_and_tiebreakers():
     entry = SOLVERS["maze_navigator"]
-    wt = copy.deepcopy(entry.meta["presets"]["Weighted Terrain 7x7"])
+    wt = copy.deepcopy(SCENARIOS["maze_navigator"]["Weighted Terrain 7x7"])
 
     res_manhattan = run_solver_sync(
         entry,
@@ -147,7 +154,7 @@ def test_maze_geometries_and_tiebreakers():
     assert res_diag["steps"][-1]["stats"]["cost"] < res_manhattan["steps"][-1]["stats"]["cost"]
 
     # Manhattan default with Corner Arc tie-breaker preserves Manhattan cost and adds SVG arcs
-    base6 = copy.deepcopy(entry.meta["presets"]["6x6"])
+    base6 = copy.deepcopy(SCENARIOS["maze_navigator"]["6x6"])
     res_tb_arc = run_solver_sync(
         entry,
         base6,
@@ -158,7 +165,7 @@ def test_maze_geometries_and_tiebreakers():
     assert any(op["op"] == "A" for op in res_tb_arc["steps"][-1]["highlights"]["path_svg"])
 
     # Hexagonal Corner Arc & Euclidean tie-breakers emit path_svg ops (arcs vs chords)
-    hex_wt = copy.deepcopy(entry.meta["presets"]["Hex Weighted Terrain 7x7"])
+    hex_wt = copy.deepcopy(SCENARIOS["maze_navigator"]["Hex Weighted Terrain 7x7"])
     res_hex_arc = run_solver_sync(
         entry,
         copy.deepcopy(hex_wt),
@@ -209,7 +216,7 @@ def test_rectangular_resizing_and_unified_logs():
     # Search solvers emit explore steps (never deduce for heuristic/BFS steps)
     for slug in ("block_escape", "flood", "liquid_sorter", "maze_navigator"):
         e = SOLVERS[slug]
-        pst = copy.deepcopy(next(iter(e.meta["presets"].values())))
+        pst = copy.deepcopy(next(iter(SCENARIOS[slug].values())))
         res = run_solver_sync(e, pst, {p["key"]: p.get("default") for p in e.meta.get("params", [])})
         assert all(s["type"] != "deduce" for s in res["steps"]), f"{slug} emitted deduce during pure search"
         assert any(s["type"] == "explore" for s in res["steps"]), f"{slug} missing explore step"
@@ -383,7 +390,7 @@ def test_rubiks_cube_diagnostics_and_abort():
     assert "edge flip" in res_flip["steps"][-1]["desc"].lower()
 
     # Cooperative abort stops after start
-    first_preset = copy.deepcopy(next(iter(entry.meta["presets"].values())))
+    first_preset = copy.deepcopy(next(iter(SCENARIOS["rubiks_cube"].values())))
     aborted_steps = list(entry.solve(first_preset, {}, lambda: True))
     assert len(aborted_steps) == 1
     assert aborted_steps[0]["type"] == "start"
@@ -416,7 +423,7 @@ def test_polyomino_dlx_diagnostics_and_flip():
     assert res_no_sol["steps"][-1]["type"] == "failed"
 
     # Cooperative abort stops after start
-    first_preset = copy.deepcopy(next(iter(entry.meta["presets"].values())))
+    first_preset = copy.deepcopy(next(iter(SCENARIOS["polyomino_dlx"].values())))
     aborted_steps = list(entry.solve(first_preset, {}, lambda: True))
     assert len(aborted_steps) == 1
     assert aborted_steps[0]["type"] == "start"
@@ -577,21 +584,21 @@ def test_block_escape_target_dirs_and_portal_glitches():
 
 def test_rubiks_cube_variants_and_methods():
     entry = SOLVERS["rubiks_cube"]
-    deep = copy.deepcopy(entry.meta["presets"]["Deep Scramble"])
+    deep = copy.deepcopy(SCENARIOS["rubiks_cube"]["Deep Scramble"])
 
     for method in ("CFOP", "ZZ", "1-Alg: T-Perm Only", "1-Alg: Jb-Perm Only"):
         res = run_solver_sync(entry, copy.deepcopy(deep), {"method": method})
         assert res["ok"] is True
         assert res["steps"][-1]["type"] == "solution", f"{method} failed: {res['steps'][-1]['desc']}"
 
-    res_2gen = run_solver_sync(entry, copy.deepcopy(entry.meta["presets"]["2-Gen <R, U> Scramble"]), {"method": "2-Gen <R, U>"})
+    res_2gen = run_solver_sync(entry, copy.deepcopy(SCENARIOS["rubiks_cube"]["2-Gen <R, U> Scramble"]), {"method": "2-Gen <R, U>"})
     assert res_2gen["steps"][-1]["type"] == "solution"
 
     # Invalid subgroup rejected cleanly
     res_bad_2gen = run_solver_sync(entry, copy.deepcopy(deep), {"method": "2-Gen <R, U>"})
     assert res_bad_2gen["steps"][-1]["type"] == "failed"
 
-    res_jb_u = run_solver_sync(entry, copy.deepcopy(entry.meta["presets"]["PLL (Jb-Perm)"]), {"method": "Jb-Perm + U Only"})
+    res_jb_u = run_solver_sync(entry, copy.deepcopy(SCENARIOS["rubiks_cube"]["PLL (Jb-Perm)"]), {"method": "Jb-Perm + U Only"})
     assert res_jb_u["steps"][-1]["type"] == "solution"
 
 
@@ -606,14 +613,14 @@ def test_beefed_deterministic_deductions():
     assert any("Pointing" in d or "Claiming" in d or "Naked Pair" in d or "X-Wing" in d for d in sud_deds)
 
     # 2. Slitherlink 5x5 should fire corner/3-3/vertex theorems during deduce
-    res_loop = run_solver_sync(SOLVERS["loop_games"], copy.deepcopy(SOLVERS["loop_games"].meta["presets"]["5x5"]), {})
+    res_loop = run_solver_sync(SOLVERS["loop_games"], copy.deepcopy(SCENARIOS["loop_games"]["5x5"]), {})
     assert res_loop["steps"][-1]["type"] == "solution"
     ded_descs = [s["desc"] for s in res_loop["steps"] if s["type"] == "deduce"]
     assert any("3-3" in d or "Corner" in d or "Vertex-Entry" in d for d in ded_descs)
 
     # 3. Unruly 6x6 + Palisade 6x6 + Nonogram 6x6 solve cleanly
     for slug, preset_name in (("unruly", "6x6"), ("palisade", "6x6 (K=6)"), ("packing_grids", "6x6")):
-        res = run_solver_sync(SOLVERS[slug], copy.deepcopy(SOLVERS[slug].meta["presets"][preset_name]), {})
+        res = run_solver_sync(SOLVERS[slug], copy.deepcopy(SCENARIOS[slug][preset_name]), {})
         assert res["steps"][-1]["type"] == "solution"
 
 
@@ -742,7 +749,7 @@ def test_numberlink_category_and_pipe_paths():
     entry = SOLVERS["flow"]
     assert entry.meta["category"] == "State"
     assert entry.meta["grid_meta"].get("cell_shape") == "pipe"
-    preset = entry.meta["presets"]["5x5"]
+    preset = SCENARIOS["flow"]["5x5"]
     res = run_solver_sync(entry, preset, {"mode": "numberlink"})
     final = res["steps"][-1]
     assert final["type"] == "solution"
@@ -763,8 +770,8 @@ def test_towers_rules_edges_and_abort():
                 seen += 1
         return seen
 
-    # Verify all presets produce valid Latin squares matching every visibility clue
-    for preset_name, preset in entry.meta["presets"].items():
+    # Verify all scenarios produce valid Latin squares matching every visibility clue
+    for preset_name, preset in SCENARIOS["towers"].items():
         res = run_solver_sync(entry, copy.deepcopy(preset), {})
         assert res["ok"] is True
         final = res["steps"][-1]
@@ -811,15 +818,15 @@ def test_towers_rules_edges_and_abort():
     assert res_bad_ones["steps"][-1]["type"] == "failed"
 
     # Cooperative abort stops immediately after start
-    steps = list(entry.solve(copy.deepcopy(entry.meta["presets"]["4x4 Classic"]), {}, lambda: True))
+    steps = list(entry.solve(copy.deepcopy(SCENARIOS["towers"]["4x4 Classic"]), {}, lambda: True))
     assert len(steps) == 1 and steps[0]["type"] == "start"
 
 
 def test_unequal_rules_edges_and_abort():
     entry = SOLVERS["unequal"]
 
-    # Verify all presets produce valid Latin squares matching every h_ineq & v_ineq constraint
-    for preset_name, preset in entry.meta["presets"].items():
+    # Verify all scenarios produce valid Latin squares matching every h_ineq & v_ineq constraint
+    for preset_name, preset in SCENARIOS["unequal"].items():
         res = run_solver_sync(entry, copy.deepcopy(preset), {})
         assert res["ok"] is True
         final = res["steps"][-1]
@@ -868,7 +875,7 @@ def test_unequal_rules_edges_and_abort():
     assert res_bad_given["steps"][-1]["type"] == "failed"
 
     # Cooperative abort stops immediately after start
-    steps = list(entry.solve(copy.deepcopy(entry.meta["presets"]["4x4 Classic"]), {}, lambda: True))
+    steps = list(entry.solve(copy.deepcopy(SCENARIOS["unequal"]["4x4 Classic"]), {}, lambda: True))
     assert len(steps) == 1 and steps[0]["type"] == "start"
 
 
@@ -937,7 +944,7 @@ def test_rubiks_cube_cfop_zz_solved_auf():
     entry = SOLVERS["rubiks_cube"]
     solved = _solved_faces()
     for method in ("Thistlethwaite", "CFOP", "ZZ"):
-        for preset_name, preset in entry.meta["presets"].items():
+        for preset_name, preset in SCENARIOS["rubiks_cube"].items():
             res = run_solver_sync(entry, copy.deepcopy(preset), {"method": method})
             assert res["ok"] is True
             final = res["steps"][-1]
@@ -951,7 +958,7 @@ def test_net_pipes_variants_unsolvable_and_abort():
     entry = SOLVERS["net_pipes"]
 
     # 1. Cooperative abort stops immediately after start
-    preset = copy.deepcopy(entry.meta["presets"]["5x5 Classic Net"])
+    preset = copy.deepcopy(SCENARIOS["net_pipes"]["5x5 Classic Net"])
     steps = list(entry.solve(preset, {}, lambda: True))
     assert len(steps) == 1 and steps[0]["type"] == "start"
 
@@ -1004,7 +1011,7 @@ def test_pipe_slide_variants_unsolvable_and_abort():
     entry = SOLVERS["pipe_slide"]
 
     # 1. Cooperative abort stops immediately after start
-    preset = copy.deepcopy(entry.meta["presets"]["5x5 Start-to-End (Classic)"])
+    preset = copy.deepcopy(SCENARIOS["pipe_slide"]["5x5 Start-to-End (Classic)"])
     steps = list(entry.solve(preset, {}, lambda: True))
     assert len(steps) == 1 and steps[0]["type"] == "start"
 
@@ -1023,7 +1030,7 @@ def test_pipe_slide_variants_unsolvable_and_abort():
     # 4. Locked tile prevents sliding and preserves its position across moves
     locked_ok = parse_pipe_text("(e), ew!, sw, b\nns, X, b, nw\nns, ew, [n], ns", slide_mode="blank")
     # Also verify locked preset keeps locked cell at (2, 1) unchanged in final solution
-    p2 = copy.deepcopy(entry.meta["presets"]["4x4 Locked & Hazard"])
+    p2 = copy.deepcopy(SCENARIOS["pipe_slide"]["4x4 Locked & Hazard"])
     res_p2 = run_solver_sync(entry, p2, {"slide_mode": "blank", "no_loops": True})
     assert res_p2["steps"][-1]["type"] == "solution"
     final_cells = res_p2["steps"][-1]["state"]["cells"]

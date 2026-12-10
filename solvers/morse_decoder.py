@@ -40,27 +40,8 @@ META: Dict[str, Any] = {
     "category": "Cipher",
     "renderer": "text",
     "description": "Decodes spaced Morse, phonetic dit/dah, binary 0/1, and unspaced/smooshed Morse streams via Trie beam search.",
-    "presets": {
-        "Smooshed": {
-            "text": "......-...-..---.--.---.-..-..-..",
-            "mode": "Smooshed Word Beam Search",
-            "language": "en",
-        },
-        "Spaced": {
-            "text": "- .... . / .--. ..- --.. --.. .-.. . / .-.. .- .--",
-            "mode": "Spaced Morse Decode",
-            "language": "en",
-        },
-        "Binary 0/1": {
-            "text": "000010100100100111",
-            "mode": "Smooshed Word Beam Search",
-            "language": "en",
-        },
-        "Encode": {
-            "text": "THE PUZZLE LAW",
-            "mode": "Encode to Morse",
-            "language": "en",
-        },
+    "initial_state": {
+        "text": "",
     },
     "params": [
         {

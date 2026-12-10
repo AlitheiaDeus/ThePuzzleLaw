@@ -81,42 +81,6 @@ def _cell(mask: int, role: str = "pipe", color: int = 0, locked: bool = False) -
     }
 
 
-def _build_preset_from_solved(
-    solved_masks: List[List[int]],
-    rotations: List[List[int]],
-    roles: Optional[Dict[Tuple[int, int], Tuple[str, int, bool]]] = None,
-    wrap: bool = False,
-    no_loops: bool = True,
-    require_all_lit: bool = True,
-) -> Dict[str, Any]:
-    rows = len(solved_masks)
-    cols = len(solved_masks[0])
-    role_map = roles or {}
-    cells: List[List[Dict[str, Any]]] = []
-    for r in range(rows):
-        row_cells: List[Dict[str, Any]] = []
-        for c in range(cols):
-            role, color, locked = role_map.get((r, c), ("pipe", 0, False))
-            base_mask = solved_masks[r][c]
-            if role in OBSTACLE_ROLES:
-                row_cells.append(_cell(0, role=role, color=0, locked=True))
-            else:
-                rot = 0 if locked else rotations[r][c]
-                row_cells.append(_cell(rotate_cw(base_mask, rot), role=role, color=color, locked=locked))
-        cells.append(row_cells)
-    lit, cell_colors = _compute_lit(rows, cols, cells, wrap)
-    return {
-        "rows": rows,
-        "cols": cols,
-        "wrap": wrap,
-        "no_loops": no_loops,
-        "require_all_lit": require_all_lit,
-        "cells": cells,
-        "lit": lit,
-        "cell_colors": cell_colors,
-    }
-
-
 def _neighbor(r: int, c: int, dr: int, dc: int, rows: int, cols: int, wrap: bool) -> Optional[Tuple[int, int]]:
     nr, nc = r + dr, c + dc
     if wrap:
@@ -191,157 +155,6 @@ def _compute_lit(
     return lit, cell_colors
 
 
-def _masks_from_edges(
-    rows: int,
-    cols: int,
-    edges: List[Tuple[Tuple[int, int], Tuple[int, int]]],
-    wrap: bool = False,
-) -> List[List[int]]:
-    """Build symmetric port bitmasks directly from undirected cell adjacency edges."""
-    masks = [[0] * cols for _ in range(rows)]
-    for (r1, c1), (r2, c2) in edges:
-        matched = False
-        for bit, opp, dr, dc, _ in DIRS:
-            nb = _neighbor(r1, c1, dr, dc, rows, cols, wrap)
-            if nb == (r2, c2):
-                masks[r1][c1] |= bit
-                masks[r2][c2] |= opp
-                matched = True
-                break
-        if not matched:
-            raise ValueError(f"Non-adjacent edge ({r1},{c1}) -- ({r2},{c2}) with wrap={wrap}")
-    return masks
-
-
-# --- Verified Presets ---
-
-# Preset 1: 5x5 Classic Net (25-node spanning tree, single source at center (2,2))
-_P1_EDGES = [
-    ((2, 2), (1, 2)), ((2, 2), (2, 1)), ((2, 2), (2, 3)), ((2, 2), (3, 2)),
-    ((1, 2), (0, 2)), ((0, 2), (0, 1)), ((0, 1), (0, 0)), ((0, 0), (1, 0)),
-    ((0, 2), (0, 3)), ((0, 3), (0, 4)), ((0, 4), (1, 4)), ((1, 4), (1, 3)),
-    ((2, 1), (1, 1)), ((2, 1), (2, 0)), ((2, 0), (3, 0)), ((3, 0), (4, 0)),
-    ((4, 0), (4, 1)), ((4, 1), (3, 1)),
-    ((2, 3), (2, 4)), ((2, 4), (3, 4)), ((3, 4), (4, 4)), ((4, 4), (4, 3)),
-    ((3, 2), (3, 3)), ((3, 2), (4, 2)),
-]
-_P1_SOLVED = _masks_from_edges(5, 5, _P1_EDGES, wrap=False)
-_P1_ROTS = [
-    [1, 1, 2, 3, 2],
-    [1, 3, 1, 2, 1],
-    [2, 1, 3, 1, 2],
-    [3, 1, 2, 1, 3],
-    [2, 1, 1, 3, 2],
-]
-_P1_ROLES = {
-    (2, 2): ("source", 0, False),
-    (1, 0): ("bulb", 0, False),
-    (1, 1): ("bulb", 0, False),
-    (1, 3): ("bulb", 0, False),
-    (3, 1): ("bulb", 0, False),
-    (3, 3): ("bulb", 0, False),
-    (4, 2): ("bulb", 0, False),
-    (4, 3): ("bulb", 0, False),
-}
-
-# Preset 2: 5x5 Toroidal Wrap (25-node spanning tree using top/bottom and left/right wrap edges)
-_P2_EDGES = [
-    ((2, 2), (1, 2)), ((2, 2), (2, 1)), ((2, 2), (3, 2)),
-    ((1, 2), (0, 2)), ((0, 2), (4, 2)),  # vertical wrap (0,2)-(4,2)
-    ((4, 2), (4, 1)), ((4, 1), (4, 0)), ((4, 0), (4, 4)),  # horizontal wrap (4,0)-(4,4)
-    ((4, 4), (4, 3)), ((4, 3), (3, 3)),
-    ((0, 2), (0, 1)), ((0, 1), (0, 0)), ((0, 0), (0, 4)),  # horizontal wrap (0,0)-(0,4)
-    ((0, 4), (0, 3)), ((0, 3), (1, 3)), ((1, 3), (1, 4)),
-    ((2, 1), (2, 0)), ((2, 0), (2, 4)),  # horizontal wrap (2,0)-(2,4)
-    ((2, 4), (2, 3)), ((2, 4), (3, 4)),
-    ((2, 1), (1, 1)), ((1, 1), (1, 0)),
-    ((3, 2), (3, 1)), ((3, 1), (3, 0)),
-]
-_P2_SOLVED = _masks_from_edges(5, 5, _P2_EDGES, wrap=True)
-_P2_ROTS = [
-    [2, 1, 3, 1, 2],
-    [1, 2, 1, 1, 3],
-    [3, 2, 1, 1, 2],
-    [1, 1, 2, 3, 1],
-    [1, 3, 1, 2, 1],
-]
-_P2_ROLES = {
-    (2, 2): ("source", 0, False),
-    (1, 0): ("bulb", 0, False),
-    (1, 4): ("bulb", 0, False),
-    (2, 3): ("bulb", 0, False),
-    (3, 0): ("bulb", 0, False),
-    (3, 3): ("bulb", 0, False),
-    (3, 4): ("bulb", 0, False),
-}
-
-# Preset 3: 5x5 Locked & Hazard (obstacles: hazard at (1,2), hole at (3,2), wall at (4,4); locked source & corner)
-_P3_EDGES = [
-    ((2, 2), (2, 1)), ((2, 2), (2, 3)),
-    ((2, 1), (2, 0)), ((2, 0), (1, 0)), ((1, 0), (0, 0)), ((0, 0), (0, 1)),
-    ((0, 1), (0, 2)), ((0, 2), (0, 3)), ((0, 3), (0, 4)), ((0, 4), (1, 4)),
-    ((1, 4), (1, 3)), ((1, 0), (1, 1)),
-    ((2, 0), (3, 0)), ((3, 0), (4, 0)), ((4, 0), (4, 1)), ((4, 1), (3, 1)),
-    ((4, 1), (4, 2)), ((4, 2), (4, 3)), ((4, 3), (3, 3)), ((3, 3), (3, 4)),
-    ((2, 3), (2, 4)),
-]
-_P3_SOLVED = _masks_from_edges(5, 5, _P3_EDGES, wrap=False)
-_P3_ROTS = [
-    [0, 1, 1, 2, 3],
-    [1, 2, 0, 1, 1],
-    [2, 1, 0, 1, 2],
-    [1, 3, 0, 2, 1],
-    [3, 1, 1, 2, 0],
-]
-_P3_ROLES = {
-    (0, 0): ("pipe", 0, True),
-    (2, 2): ("source", 0, True),
-    (1, 2): ("hazard", 0, True),
-    (3, 2): ("hole", 0, True),
-    (4, 4): ("wall", 0, True),
-    (1, 1): ("bulb", 0, False),
-    (1, 3): ("bulb", 0, False),
-    (2, 4): ("bulb", 0, False),
-    (3, 1): ("bulb", 0, False),
-    (3, 4): ("bulb", 0, False),
-}
-
-# Preset 4: 4x4 Dual-Color Sources (Color 1 = top-left region, Color 2 = bottom-right region, no mixing!)
-_P4_SOLVED = [
-    [E | S, W | E, W | S, S],
-    [N | S, S, N | E, N | W],
-    [N | E, N | W, E | S, W | S],
-    [E, W | E, N | W, N],
-]
-_P4_ROTS = [
-    [2, 1, 1, 3],
-    [1, 2, 3, 1],
-    [1, 3, 2, 1],
-    [2, 1, 1, 2],
-]
-_P4_ROLES = {
-    (0, 0): ("source", 1, True),
-    (1, 1): ("bulb", 1, False),
-    (0, 3): ("bulb", 1, False),
-    (3, 3): ("source", 2, True),
-    (3, 0): ("bulb", 2, False),
-}
-
-# Preset 5: 4x4 Infinity Loop (no_loops=False, closed loop with zero loose ends)
-_P5_SOLVED = [
-    [E | S, W | E, W | E, S | W],
-    [N | S, E | S, S | W, N | S],
-    [N | S, N | E, N | W, N | S],
-    [N | E, W | E, W | E, N | W],
-]
-_P5_ROTS = [
-    [1, 1, 1, 2],
-    [1, 3, 1, 1],
-    [1, 2, 3, 1],
-    [3, 1, 1, 1],
-]
-
-
 META: Dict[str, Any] = {
     "slug": "net_pipes",
     "name": "Net / Pipe Network",
@@ -352,12 +165,15 @@ META: Dict[str, Any] = {
         "Solves rotating pipe network puzzles (Net / Netwalk / Infinity Loop) using "
         "AC-3 edge consistency, Union-Find cycle/color pruning, and MRV backtracking."
     ),
-    "presets": {
-        "5x5 Classic Net": _build_preset_from_solved(_P1_SOLVED, _P1_ROTS, _P1_ROLES, wrap=False, no_loops=True),
-        "5x5 Toroidal Wrap": _build_preset_from_solved(_P2_SOLVED, _P2_ROTS, _P2_ROLES, wrap=True, no_loops=True),
-        "5x5 Locked & Hazard": _build_preset_from_solved(_P3_SOLVED, _P3_ROTS, _P3_ROLES, wrap=False, no_loops=True),
-        "4x4 Dual-Color Sources": _build_preset_from_solved(_P4_SOLVED, _P4_ROTS, _P4_ROLES, wrap=False, no_loops=True),
-        "4x4 Infinity Loop": _build_preset_from_solved(_P5_SOLVED, _P5_ROTS, {}, wrap=False, no_loops=False),
+    "initial_state": {
+        "rows": 5,
+        "cols": 5,
+        "wrap": False,
+        "no_loops": True,
+        "require_all_lit": True,
+        "cells": [[_cell(0, role="hole", color=0, locked=False) for _ in range(5)] for _ in range(5)],
+        "lit": [],
+        "cell_colors": [[0] * 5 for _ in range(5)],
     },
     "params": [
         {

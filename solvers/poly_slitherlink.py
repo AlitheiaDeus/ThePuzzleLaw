@@ -139,67 +139,6 @@ def build_tiling(tiling: str, rows: int = 3, cols: int = 3) -> Dict[str, Any]:
     }
 
 
-def _build_validated_presets() -> Dict[str, Dict[str, Any]]:
-    """Build presets whose clues come directly from an actual valid single loop on each tiling."""
-    specs = [
-        ("Hexagonal (3x3)", "hex", 3, 3),
-        ("Triangular (3x5)", "tri", 3, 5),
-        ("3-4-6-4 (2x3)", "3464", 2, 3),
-        ("Square (4x4)", "square", 4, 4),
-    ]
-    out: Dict[str, Dict[str, Any]] = {}
-    for name, tiling, rows, cols in specs:
-        g = build_tiling(tiling, rows, cols)
-        faces = g["faces"]
-        edges = g["edges"]
-        verts = g["vertices"]
-        centroids = [
-            (sum(verts[v][0] for v in f["verts"]) / len(f["verts"]), sum(verts[v][1] for v in f["verts"]) / len(f["verts"]))
-            for f in faces
-        ]
-
-        chosen_faces = set()
-        if tiling == "hex":
-            for idx, (cx, cy) in enumerate(centroids):
-                if math.hypot(cx, cy) < 1.85:
-                    chosen_faces.add(idx)
-        elif tiling == "square":
-            for idx, (cx, cy) in enumerate(centroids):
-                if abs(cx) < 1.1 and abs(cy) < 1.1:
-                    chosen_faces.add(idx)
-        elif tiling == "tri":
-            for idx, (cx, cy) in enumerate(centroids):
-                if abs(cx) < 0.85 and abs(cy) < 0.55:
-                    chosen_faces.add(idx)
-        else:  # 3464: pick center-most hexagon + its edge-adjacent squares that keep boundary 2-regular
-            hex_indices = [i for i, f in enumerate(faces) if len(f["verts"]) == 6]
-            if hex_indices:
-                best_h = min(hex_indices, key=lambda i: math.hypot(*centroids[i]))
-                chosen_faces.add(best_h)
-                h_edges = set(faces[best_h]["edges"])
-                for i, f in enumerate(faces):
-                    if i != best_h and len(f["verts"]) == 4 and (set(f["edges"]) & h_edges):
-                        if len(chosen_faces) < 4:
-                            chosen_faces.add(i)
-
-        if not chosen_faces:
-            chosen_faces.add(0)
-
-        edge_parity = [0] * len(edges)
-        for fi in chosen_faces:
-            for ei in faces[fi]["edges"]:
-                edge_parity[ei] ^= 1
-
-        for fi, f in enumerate(faces):
-            cnt = sum(edge_parity[ei] for ei in f["edges"])
-            if fi % 3 != 2 or cnt in (0, len(f["edges"])):
-                f["clue"] = cnt
-        out[name] = g
-    return out
-
-
-PRESETS = _build_validated_presets()
-
 META: Dict[str, Any] = {
     "slug": "poly_slitherlink",
     "name": "Poly-Slitherlink",
@@ -207,7 +146,7 @@ META: Dict[str, Any] = {
     "renderer": "custom",
     "custom_view": "/renderers/custom/poly_loop_board.js",
     "description": "Solves Slitherlink single-loop puzzles on Square, Hexagonal, Triangular, and Great Honeycomb (3-4-6-4) tilings.",
-    "presets": PRESETS,
+    "initial_state": build_tiling("hex", 3, 3),
     "params": [
         {
             "key": "assume_unique",

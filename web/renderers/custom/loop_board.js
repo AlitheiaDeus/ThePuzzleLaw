@@ -12,12 +12,6 @@ function validDivisors(total) {
   return out;
 }
 
-function resize2D(mat, rows, cols, fillVal) {
-  return Array.from({ length: rows }, (_, r) =>
-    Array.from({ length: cols }, (_, c) => (mat?.[r]?.[c] !== undefined ? mat[r][c] : fillVal)),
-  );
-}
-
 export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null, panelTools = null) {
   stage.innerHTML = "";
   if (panelTools) panelTools.innerHTML = "";
@@ -72,7 +66,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       next.rows = nr;
       next.cols = nc;
       if ("size" in next) next.size = nr === nc ? nr : Math.max(nr, nc);
-      next.cell_clues = resize2D(clues, nr, nc, null);
+      next.cell_clues = Array.from({ length: nr }, () => Array(nc).fill(null));
       next.h_edges = Array.from({ length: nr + 1 }, () => Array(nc).fill(0));
       next.v_edges = Array.from({ length: nr }, () => Array(nc + 1).fill(0));
       delete next.zones;
@@ -126,6 +120,9 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
   svg.setAttribute("class", "puzzle-svg-board");
   svg.setAttribute("width", String(width));
   svg.setAttribute("height", String(height));
+  if (editable) {
+    svg.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
 
   const ns = "http://www.w3.org/2000/svg";
   const fillLayer = document.createElementNS(ns, "g");
@@ -177,6 +174,14 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
           const cur = next.cell_clues[r][c];
           next.cell_clues[r][c] = cur === null || cur === undefined ? 0 : cur >= 3 ? null : cur + 1;
           onEdit(next);
+        });
+        txt.addEventListener("contextmenu", (e) => {
+          e.preventDefault();
+          if (renderState.cell_clues?.[r]?.[c] !== null && renderState.cell_clues?.[r]?.[c] !== undefined) {
+            const next = JSON.parse(JSON.stringify(renderState));
+            next.cell_clues[r][c] = null;
+            onEdit(next);
+          }
         });
       }
       textLayer.appendChild(txt);
@@ -232,6 +237,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
           next.h_edges[r][c] = targetVal;
           onEdit(next);
         };
+        hit.addEventListener("contextmenu", (e) => e.preventDefault());
         hit.addEventListener("pointerdown", (e) => {
           e.preventDefault();
           const cur = renderState.h_edges?.[r]?.[c] || 0;
@@ -294,6 +300,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
           next.v_edges[r][c] = targetVal;
           onEdit(next);
         };
+        hit.addEventListener("contextmenu", (e) => e.preventDefault());
         hit.addEventListener("pointerdown", (e) => {
           e.preventDefault();
           const cur = renderState.v_edges?.[r]?.[c] || 0;

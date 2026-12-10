@@ -25,23 +25,9 @@ META: Dict[str, Any] = {
         "Optimal Tower of Hanoi solver using inductive largest-disk-first decomposition "
         "(3 pegs) and shortest-path BFS (4+ pegs), supporting custom starting configurations."
     ),
-    "presets": {
-        "Classic 4 Disks (3 Pegs)": {
-            "pegs": [[4, 3, 2, 1], [], []],
-            "target_peg": "Last Peg",
-        },
-        "Classic 5 Disks (3 Pegs)": {
-            "pegs": [[5, 4, 3, 2, 1], [], []],
-            "target_peg": "Last Peg",
-        },
-        "4 Pegs (5 Disks)": {
-            "pegs": [[5, 4, 3, 2, 1], [], [], []],
-            "target_peg": "Last Peg",
-        },
-        "Mid-Game Custom (4 Disks)": {
-            "pegs": [[4, 2], [3], [1]],
-            "target_peg": "Last Peg",
-        },
+    "initial_state": {
+        "pegs": [[3, 2, 1], [], []],
+        "target_peg": "Last Peg",
     },
     "params": [
         {

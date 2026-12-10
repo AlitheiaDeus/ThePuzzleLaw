@@ -15,29 +15,6 @@ function makeEmptyState(n) {
   };
 }
 
-function resizeState(state, n) {
-  const next = makeEmptyState(n);
-  const oldN = state?.size || state?.board?.length || 4;
-  const copyN = Math.min(oldN, n);
-  for (let r = 0; r < copyN; r++) {
-    for (let c = 0; c < copyN; c++) {
-      const v = state?.board?.[r]?.[c] ?? 0;
-      next.board[r][c] = v <= n ? v : 0;
-    }
-  }
-  for (let r = 0; r < copyN; r++) {
-    for (let c = 0; c < Math.min(oldN - 1, n - 1); c++) {
-      next.h_ineq[r][c] = state?.h_ineq?.[r]?.[c] || "";
-    }
-  }
-  for (let r = 0; r < Math.min(oldN - 1, n - 1); r++) {
-    for (let c = 0; c < copyN; c++) {
-      next.v_ineq[r][c] = state?.v_ineq?.[r]?.[c] || "";
-    }
-  }
-  return next;
-}
-
 function cycleIneq(cur) {
   if (cur === "") return "<";
   if (cur === "<") return ">";
@@ -76,7 +53,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     }
     sel.addEventListener("change", () => {
       focusedCell = null;
-      onEdit(resizeState(renderState, Number(sel.value)));
+      onEdit(makeEmptyState(Number(sel.value)));
     });
     sizeWrap.appendChild(sel);
     bar.appendChild(sizeWrap);
@@ -91,16 +68,6 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       onEdit(next);
     });
     bar.appendChild(btnClearNums);
-
-    const btnClearAll = document.createElement("button");
-    btnClearAll.type = "button";
-    btnClearAll.className = "btn";
-    btnClearAll.textContent = "Clear All";
-    btnClearAll.addEventListener("click", () => {
-      focusedCell = null;
-      onEdit(makeEmptyState(n));
-    });
-    bar.appendChild(btnClearAll);
 
     toolsHost.appendChild(bar);
   }
@@ -133,6 +100,9 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
   frame.style.gap = "2px";
   frame.style.alignItems = "center";
   frame.style.justifyItems = "center";
+  if (editable) {
+    frame.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
 
   const makeIneqToggle = (sym, isVertical, onToggle, onClear) => {
     const slot = document.createElement("div");

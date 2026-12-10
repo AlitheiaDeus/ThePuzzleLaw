@@ -6,7 +6,6 @@ import { createHubThumbnail } from "/renderers/hub_thumbs.js";
 const state = {
   solvers: [],
   activeSolver: null,
-  activePresetName: "",
   editState: null,
   params: {},
   steps: [],
@@ -24,6 +23,7 @@ const state = {
   hubCategory: "all",
   lastRenderedStepIdx: null,
   lastStepTrigger: "none",
+  hasParams: false,
 };
 
 const MAX_UNDO_HISTORY = 100;
@@ -38,8 +38,10 @@ const els = {
   btnBackMenu: document.getElementById("btn-back-menu"),
   btnStarActive: document.getElementById("btn-star-active"),
   solverTitle: document.getElementById("solver-title"),
-  presetSelect: document.getElementById("preset-select"),
   dynamicParams: document.getElementById("dynamic-params"),
+  editDock: document.getElementById("edit-dock"),
+  playbackDock: document.getElementById("playback-dock"),
+  btnExitPlayback: document.getElementById("btn-exit-playback"),
   stage: document.getElementById("stage"),
   modePill: document.getElementById("mode-pill"),
   scrubTrack: document.getElementById("scrub-track"),
@@ -54,7 +56,6 @@ const els = {
   btnSolve: document.getElementById("btn-solve"),
   btnAbort: document.getElementById("btn-abort"),
   btnClear: document.getElementById("btn-clear"),
-  btnReset: document.getElementById("btn-reset"),
   btnTheme: document.getElementById("btn-theme"),
   btnLogs: document.getElementById("btn-logs"),
   logDrawer: document.getElementById("log-drawer"),
@@ -67,14 +68,9 @@ const els = {
   jsonTextarea: document.getElementById("json-textarea"),
   btnJsonApply: document.getElementById("btn-json-apply"),
   btnJsonClose: document.getElementById("btn-json-close"),
-  inspectorPanel: document.getElementById("inspector-panel"),
-  btnPanelToggle: document.getElementById("btn-panel-toggle"),
-  btnPanelClose: document.getElementById("btn-panel-close"),
-  panelRulesSec: document.getElementById("panel-rules-sec"),
-  panelToolsSec: document.getElementById("panel-tools-sec"),
+  toolPalette: document.getElementById("tool-palette"),
   panelTools: document.getElementById("panel-tools"),
-  panelAboutSec: document.getElementById("panel-about-sec"),
-  panelDesc: document.getElementById("panel-desc"),
+  rulesDrawer: document.getElementById("rules-drawer"),
 };
 
 function deepClone(obj) {
@@ -157,6 +153,37 @@ window.addEventListener("pointercancel", () => {
 }, true);
 
 window.addEventListener("keydown", (e) => {
+  const workspaceOpen = els.workspaceView && !els.workspaceView.classList.contains("hidden");
+  const jsonOpen = els.jsonModal && !els.jsonModal.classList.contains("hidden");
+
+  if (e.key === "Escape") {
+    if (jsonOpen) {
+      e.preventDefault();
+      els.jsonModal.classList.add("hidden");
+      return;
+    }
+    if (state.abortController) {
+      e.preventDefault();
+      els.btnAbort?.click();
+      return;
+    }
+    if (workspaceOpen && isPlaybackMode()) {
+      e.preventDefault();
+      clearPlayback();
+      renderStage();
+      return;
+    }
+  }
+
+  // Ctrl+Enter / Cmd+Enter triggers Solve even when focused inside textareas/inputs
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "Enter") {
+    if (workspaceOpen && !jsonOpen && !state.abortController && !isPlaybackMode()) {
+      e.preventDefault();
+      runSolve();
+      return;
+    }
+  }
+
   const ae = document.activeElement;
   if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT" || ae.isContentEditable)) {
     return;
@@ -218,7 +245,6 @@ function saveDraft() {
     localStorage.setItem(
       DRAFT_PREFIX + state.activeSolver.slug,
       JSON.stringify({
-        activePresetName: state.activePresetName,
         editState: state.editState,
         params: state.params,
       })
@@ -321,6 +347,15 @@ function updateTransport() {
   els.btnLast.disabled = !hasSteps || state.stepIdx >= total - 1;
   els.btnPlay.disabled = total <= 1;
 
+  els.editDock?.classList.toggle("hidden", hasSteps);
+  els.playbackDock?.classList.toggle("hidden", !hasSteps);
+  els.btnSolve?.classList.toggle("hidden", hasSteps || Boolean(state.abortController));
+  els.toolPalette?.classList.toggle(
+    "hidden",
+    hasSteps || !els.panelTools || els.panelTools.childElementCount === 0
+  );
+  els.rulesDrawer?.classList.toggle("hidden", hasSteps || !state.hasParams);
+
   if (hasSteps) {
     els.modePill.textContent = "PLAYBACK · Edit";
     els.modePill.className = "mode-tag playback";
@@ -380,7 +415,7 @@ async function renderStage() {
       pushUndoSnapshot(state.editState);
       if (state.pointerDown) state.dragUndoCaptured = true;
     }
-    clearPlayback();
+    if (isPlaybackMode()) clearPlayback();
     state.editState = newState;
     saveDraft();
     renderStage();
@@ -389,38 +424,44 @@ async function renderStage() {
   const setSolveAllowed = (valid, reason = "") => {
     if (!editable) {
       els.btnSolve.disabled = false;
-      els.btnSolve.title = "";
+      els.btnSolve.title = "Solve (Ctrl+Enter)";
       return;
     }
     els.btnSolve.disabled = !valid;
-    els.btnSolve.title = valid ? "" : reason;
+    els.btnSolve.title = valid ? "Solve (Ctrl+Enter)" : reason;
   };
+
+  const prevPaletteScroll = els.toolPalette ? els.toolPalette.scrollTop : 0;
+
+  let customMod = null;
+  if (solver.renderer === "custom" && solver.custom_view) {
+    customMod = state.customRendererCache.get(solver.custom_view);
+    if (!customMod) {
+      customMod = await import(solver.custom_view);
+      state.customRendererCache.set(solver.custom_view, customMod);
+    }
+  }
 
   // Default to enabled before renderer runs; custom renderers can restrict via setSolveAllowed.
   els.btnSolve.disabled = false;
-  els.btnSolve.title = "";
+  els.btnSolve.title = "Solve (Ctrl+Enter)";
   if (els.panelTools) els.panelTools.innerHTML = "";
 
   if (solver.renderer === "text") {
     renderText(els.stage, solver, renderState, editable, onEdit);
   } else if (solver.renderer === "stack") {
     renderStack(els.stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, els.panelTools);
-  } else if (solver.renderer === "custom" && solver.custom_view) {
-    let mod = state.customRendererCache.get(solver.custom_view);
-    if (!mod) {
-      mod = await import(solver.custom_view);
-      state.customRendererCache.set(solver.custom_view, mod);
-    }
-    mod.render(els.stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, els.panelTools);
+  } else if (customMod) {
+    customMod.render(els.stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, els.panelTools);
   } else {
     renderGrid(els.stage, solver, renderState, highlights, editable, onEdit, transition, els.panelTools);
-  }
-  if (els.panelToolsSec && els.panelTools) {
-    els.panelToolsSec.classList.toggle("hidden", els.panelTools.childElementCount === 0);
   }
   state.lastRenderedStepIdx = isPlaybackMode() ? state.stepIdx : null;
   state.lastStepTrigger = "none";
   updateTransport();
+  if (els.toolPalette) {
+    els.toolPalette.scrollTop = prevPaletteScroll;
+  }
 }
 
 const FAVORITES_KEY = "tpl_favorites";
@@ -552,24 +593,13 @@ function renderHubGrid() {
   }
 }
 
-function extractPresetParams(solver, presetState) {
-  if (!presetState) return null;
-  const out = {};
-  for (const p of solver.params || []) {
-    if (p.key in presetState) {
-      out[p.key] = presetState[p.key];
-    }
-  }
-  return Object.keys(out).length > 0 ? out : null;
-}
-
 function renderParams(solver, savedParams = null) {
   els.dynamicParams.innerHTML = "";
   state.params = {};
   let visibleCount = 0;
 
   for (const p of solver.params || []) {
-    if (p.type === "textarea") continue; // Handled inside JSON/custom or preset
+    if (p.type === "textarea") continue; // Handled inside JSON/custom
     visibleCount += 1;
     const initVal = savedParams && p.key in savedParams ? savedParams[p.key] : p.default;
     state.params[p.key] = initVal;
@@ -668,10 +698,7 @@ function renderParams(solver, savedParams = null) {
       els.dynamicParams.appendChild(wrap);
     }
   }
-
-  if (els.panelRulesSec) {
-    els.panelRulesSec.classList.toggle("hidden", visibleCount === 0);
-  }
+  state.hasParams = visibleCount > 0;
 }
 
 function showHub(pushUrl = true) {
@@ -722,32 +749,14 @@ function selectSolver(slug, pushUrl = true) {
   }
   els.solverTitle.textContent = solver.name;
   els.solverTitle.title = solver.description || "";
-  if (els.panelDesc) {
-    els.panelDesc.textContent = solver.description || "";
-    els.panelAboutSec?.classList.toggle("hidden", !solver.description);
-  }
-
-  const presetNames = Object.keys(solver.presets || {});
-  els.presetSelect.innerHTML = "";
-  for (const name of presetNames) {
-    const o = document.createElement("option");
-    o.value = name;
-    o.textContent = name;
-    els.presetSelect.appendChild(o);
-  }
 
   const draft = loadDraft(slug);
   if (draft && draft.editState) {
-    state.activePresetName = draft.activePresetName && presetNames.includes(draft.activePresetName)
-      ? draft.activePresetName
-      : (presetNames[0] || "");
-    els.presetSelect.value = state.activePresetName;
     state.editState = draft.editState;
     renderParams(solver, draft.params || null);
   } else {
-    state.activePresetName = presetNames[0] || "";
-    state.editState = state.activePresetName ? deepClone(solver.presets[state.activePresetName]) : {};
-    renderParams(solver, extractPresetParams(solver, state.editState));
+    state.editState = deepClone(solver.initial_state || {});
+    renderParams(solver, null);
   }
   updateActiveStarButton();
   renderStage();
@@ -755,6 +764,13 @@ function selectSolver(slug, pushUrl = true) {
 
 async function runSolve() {
   if (!state.activeSolver || els.btnSolve.disabled) return;
+  if (state.activeSolver.renderer === "text") {
+    const liveInput = els.stage.querySelector("textarea");
+    if (liveInput && state.editState && typeof state.editState === "object") {
+      state.editState.text = liveInput.value;
+      saveDraft();
+    }
+  }
   clearPlayback();
   els.logEntries.innerHTML = "";
   els.btnSolve.classList.add("hidden");
@@ -827,7 +843,7 @@ async function runSolve() {
     state.activeJobId = null;
     state.abortController = null;
     els.btnAbort.classList.add("hidden");
-    els.btnSolve.classList.remove("hidden");
+    updateTransport();
   }
 }
 
@@ -870,18 +886,21 @@ window.addEventListener("popstate", () => {
   }
 });
 
-els.presetSelect.addEventListener("change", () => {
-  if (!state.activeSolver) return;
-  pushUndoSnapshot(state.editState);
-  clearPlayback();
-  state.activePresetName = els.presetSelect.value;
-  state.editState = deepClone(state.activeSolver.presets[state.activePresetName] || {});
-  renderParams(state.activeSolver, extractPresetParams(state.activeSolver, state.editState));
-  saveDraft();
-  renderStage();
-});
-
 function clearBoardState(solver, curState) {
+  if (solver?.slug === "sliding_tile") {
+    const rows = Array.isArray(curState?.board) ? curState.board.length : 3;
+    const cols = Array.isArray(curState?.board?.[0]) ? curState.board[0].length : 3;
+    const board = [];
+    let n = 1;
+    for (let r = 0; r < rows; r++) {
+      const row = [];
+      for (let c = 0; c < cols; c++) {
+        row.push(r === rows - 1 && c === cols - 1 ? 0 : n++);
+      }
+      board.push(row);
+    }
+    return { rows, cols, board };
+  }
   const next = deepClone(curState || {});
   const gm = solver?.grid_meta || {};
   const emptyVal = gm.empty_val ?? 0;
@@ -928,6 +947,26 @@ function clearBoardState(solver, curState) {
     delete next.portal_links;
     delete next.pieces;
   }
+  if (Array.isArray(next.top)) next.top = next.top.map(() => 0);
+  if (Array.isArray(next.bottom)) next.bottom = next.bottom.map(() => 0);
+  if (Array.isArray(next.left)) next.left = next.left.map(() => 0);
+  if (Array.isArray(next.right)) next.right = next.right.map(() => 0);
+  if (Array.isArray(next.h_ineq)) {
+    next.h_ineq = next.h_ineq.map((row) => row.map(() => ""));
+  }
+  if (Array.isArray(next.v_ineq)) {
+    next.v_ineq = next.v_ineq.map((row) => row.map(() => ""));
+  }
+  if (Array.isArray(next.zones)) {
+    next.zones = next.zones.map((row, r) => row.map(() => r));
+  }
+  if (Array.isArray(next.pegs)) {
+    const allDisks = next.pegs.flat().filter((d) => typeof d === "number");
+    const nDisks = allDisks.length > 0 ? Math.max(...allDisks) : 3;
+    next.pegs = next.pegs.map((_, idx) =>
+      idx === 0 ? Array.from({ length: nDisks }, (_, k) => nDisks - k) : []
+    );
+  }
   if (Array.isArray(next.tubes)) {
     next.tubes = next.tubes.map(() => []);
   }
@@ -950,7 +989,7 @@ function clearBoardState(solver, curState) {
     next.cells = next.cells.map((row) =>
       row.map(() =>
         isNet
-          ? { mask: 5, role: "pipe", color: 0, locked: false }
+          ? { mask: 0, role: "hole", color: 0, locked: false }
           : { mask: 0, role: "blank", locked: false }
       )
     );
@@ -970,20 +1009,15 @@ els.btnClear.addEventListener("click", () => {
   pushUndoSnapshot(state.editState);
   clearPlayback();
   state.editState = clearBoardState(state.activeSolver, state.editState);
-  renderParams(state.activeSolver, extractPresetParams(state.activeSolver, state.editState));
   saveDraft();
   renderStage();
   els.stepDescLive.textContent = "Cleared board for manual setup.";
 });
 
-els.btnReset.addEventListener("click", () => {
-  if (!state.activeSolver) return;
-  pushUndoSnapshot(state.editState);
-  clearPlayback();
-  clearDraft(state.activeSolver.slug);
-  state.editState = deepClone(state.activeSolver.presets[state.activePresetName] || {});
-  renderParams(state.activeSolver, extractPresetParams(state.activeSolver, state.editState));
-  renderStage();
+els.stage?.addEventListener("contextmenu", (e) => {
+  if (isPlaybackMode()) return;
+  if (e.target.closest("input, textarea")) return;
+  e.preventDefault();
 });
 
 const THEMES = [
@@ -1038,38 +1072,19 @@ function cycleTheme() {
 els.btnTheme.addEventListener("click", cycleTheme);
 els.btnThemeHub?.addEventListener("click", cycleTheme);
 
-const PANEL_OPEN_KEY = "tpl_panel_open";
-
-function setPanelOpen(open) {
-  if (!els.inspectorPanel) return;
-  els.inspectorPanel.classList.toggle("collapsed", !open);
-  if (els.btnPanelToggle) {
-    els.btnPanelToggle.classList.toggle("btn-solve", open);
-    els.btnPanelToggle.setAttribute("aria-expanded", String(open));
-  }
-  try {
-    localStorage.setItem(PANEL_OPEN_KEY, open ? "1" : "0");
-  } catch {
-    // Ignore
-  }
-}
-
-els.btnPanelToggle?.addEventListener("click", () => {
-  const isOpen = !els.inspectorPanel?.classList.contains("collapsed");
-  setPanelOpen(!isOpen);
-});
-els.btnPanelClose?.addEventListener("click", () => setPanelOpen(false));
-
 els.btnLogs.addEventListener("click", () => {
   els.logDrawer.classList.toggle("collapsed");
 });
 
-els.modePill.addEventListener("click", () => {
+const exitPlayback = () => {
   if (isPlaybackMode()) {
     clearPlayback();
     renderStage();
   }
-});
+};
+
+els.modePill.addEventListener("click", exitPlayback);
+els.btnExitPlayback?.addEventListener("click", exitPlayback);
 
 els.btnSolve.addEventListener("click", runSolve);
 
@@ -1147,9 +1162,6 @@ async function init() {
   const urlTheme = new URLSearchParams(window.location.search).get("theme");
   const savedTheme = localStorage.getItem("tpl_theme");
   applyTheme(urlTheme || savedTheme || "chalk");
-
-  const savedPanel = localStorage.getItem(PANEL_OPEN_KEY);
-  setPanelOpen(savedPanel !== "0");
 
   state.favorites = loadFavorites();
   const resp = await fetch("/api/solvers");

@@ -155,9 +155,11 @@ function validateStickers(faces) {
   return { valid: true, reason: "" };
 }
 
-function paintSticker(faces, f, r, c, cycleOnly = false) {
+function paintSticker(faces, f, r, c, resetDefault = false) {
   const next = cloneFaces(faces);
-  if (cycleOnly || next[f][r][c] === activeBrush) {
+  if (resetDefault) {
+    next[f][r][c] = DEFAULT_FACE_COLORS[f];
+  } else if (next[f][r][c] === activeBrush) {
     const idx = COLORS.findIndex((x) => x.code === next[f][r][c]);
     next[f][r][c] = COLORS[(idx + 1) % COLORS.length].code;
   } else {
@@ -238,7 +240,7 @@ function build3DFace(faceCode, grid, activeFace, editable, onStickerPaint, turnB
         }
       }
       if (editable) {
-        cell.title = `${faceCode}[${r},${c}] = ${code} (click to paint ${activeBrush}, right-click to cycle)`;
+        cell.title = `${faceCode}[${r},${c}] = ${code} (click to paint ${activeBrush}, right-click to reset)`;
         cell.addEventListener("click", (ev) => {
           ev.stopPropagation();
           onStickerPaint(faceCode, r, c, false);
@@ -394,6 +396,9 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     user-select: none;
     touch-action: none;
   `;
+  if (editable) {
+    cubeStage.addEventListener("contextmenu", (ev) => ev.preventDefault());
+  }
   const cubePivot = document.createElement("div");
   cubePivot.style.cssText = `
     position: relative;
@@ -480,6 +485,9 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     gap: 6px;
     padding: 10px;
   `;
+  if (editable) {
+    netWrap.addEventListener("contextmenu", (ev) => ev.preventDefault());
+  }
 
   for (const [f, gCol, gRow] of NET_LAYOUT) {
     const faceBox = document.createElement("div");
@@ -532,7 +540,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
           if (off) animateSlide(sticker, off[0], off[1], transition.durationMs);
         }
         if (editable) {
-          sticker.title = `${f}[${r},${c}] = ${code} (click to paint ${activeBrush}, right-click to cycle)`;
+          sticker.title = `${f}[${r},${c}] = ${code} (click to paint ${activeBrush}, right-click to reset)`;
           sticker.addEventListener("click", () => {
             onEdit({ faces: paintSticker(faces, f, r, c, false) });
           });

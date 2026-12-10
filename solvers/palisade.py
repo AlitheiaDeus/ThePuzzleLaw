@@ -15,62 +15,13 @@ META: Dict[str, Any] = {
         "Partitions an R x C grid into orthogonally connected regions of exact size K, "
         "where each clue (0-3) equals the cell's count of boundary walls."
     ),
-    "presets": {
-        "4x4 (K=4)": {
-            "rows": 4,
-            "cols": 4,
-            "region_size": 4,
-            "cell_clues": [
-                [2, 3, None, 3],
-                [None, 3, 2, None],
-                [3, None, 3, None],
-                [3, None, 3, 2],
-            ],
-            "h_edges": [[0] * 4 for _ in range(5)],
-            "v_edges": [[0] * 5 for _ in range(4)],
-        },
-        "5x5 (K=5)": {
-            "rows": 5,
-            "cols": 5,
-            "region_size": 5,
-            "cell_clues": [
-                [2, None, 2, None, 2],
-                [3, 3, 3, None, 1],
-                [None, 2, None, 3, 3],
-                [2, None, 2, None, 2],
-                [3, 3, None, 1, 2],
-            ],
-            "h_edges": [[0] * 5 for _ in range(6)],
-            "v_edges": [[0] * 6 for _ in range(5)],
-        },
-        "4x6 (K=4)": {
-            "rows": 4,
-            "cols": 6,
-            "region_size": 4,
-            "cell_clues": [
-                [2, 3, None, 3, None, 3],
-                [None, 3, 2, None, 2, None],
-                [3, None, 3, 2, 3, None],
-                [3, None, 3, None, 3, 2],
-            ],
-            "h_edges": [[0] * 6 for _ in range(5)],
-            "v_edges": [[0] * 7 for _ in range(4)],
-        },
-        "6x6 (K=6)": {
-            "rows": 6,
-            "cols": 6,
-            "region_size": 6,
-            "cell_clues": [
-                [2, None, 2, None, 2, 2],
-                [2, 3, 3, 3, 3, None],
-                [3, 1, None, 2, 1, 3],
-                [None, 2, 3, 1, 2, 3],
-                [3, 2, 1, 3, None, 1],
-                [3, 1, 2, 3, 1, 2],
-            ],
-            "h_edges": [[0] * 6 for _ in range(7)],
-            "v_edges": [[0] * 7 for _ in range(6)],
-        },
+    "initial_state": {
+        "rows": 5,
+        "cols": 5,
+        "region_size": 5,
+        "cell_clues": [[None] * 5 for _ in range(5)],
+        "h_edges": [[0] * 5 for _ in range(6)],
+        "v_edges": [[0] * 6 for _ in range(5)],
     },
     "params": [],
 }

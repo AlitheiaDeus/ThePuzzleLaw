@@ -1,6 +1,7 @@
 /* The Puzzle Law v2 — Material Themes: Chalk, Midnight Plum, Electric Slate, ChromaForge, Ramapillar */
 
 :root {
+  color-scheme: dark;
   --font-ui: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
   --font-mono: "Cascadia Code", "Consolas", "Source Code Pro", monospace;
 
@@ -538,6 +539,34 @@ body {
   flex-wrap: wrap;
 }
 
+.edit-dock {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.edit-dock.hidden,
+.playback-dock.hidden {
+  display: none;
+}
+
+.playback-dock {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dock-utils {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 select,
 input[type="text"],
 textarea {
@@ -555,6 +584,11 @@ select:focus,
 input[type="text"]:focus,
 textarea:focus {
   border-color: var(--accent-primary);
+}
+
+select option {
+  background-color: var(--bg-panel);
+  color: var(--text-main);
 }
 
 .btn {
@@ -1330,11 +1364,11 @@ textarea:focus {
 .transport-bar {
   background: var(--panel-bg);
   border-top: 1px solid var(--border);
-  padding: 8px 16px;
+  padding: 6px 16px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 12px;
-  flex-wrap: wrap;
 }
 
 .transport-buttons {
@@ -2147,7 +2181,7 @@ textarea:focus {
 }
 
 /* ============================================================================
-   Unified Rules & Setup Side Panel
+   Workspace Body, Floating Side Palette & Hover-to-Open Rules Drawer
    ============================================================================ */
 .workspace-body {
   flex: 1;
@@ -2158,93 +2192,114 @@ textarea:focus {
   position: relative;
 }
 
-.inspector-panel {
-  width: 288px;
-  flex: 0 0 288px;
+.tool-palette {
+  flex: 0 0 auto;
+  width: 228px;
+  max-height: calc(100% - 28px);
+  align-self: flex-start;
+  margin: 14px 0 14px 14px;
+  padding: 10px 12px;
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--frame-shadow);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  background: var(--panel-bg);
-  border-left: 1px solid var(--border);
-  min-height: 0;
-  overflow: hidden;
+  gap: 10px;
 }
 
-.inspector-panel.collapsed {
+.tool-palette.hidden {
   display: none;
 }
 
-.inspector-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.inspector-title {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.7px;
-  text-transform: uppercase;
-  color: var(--text-main);
-}
-
-.btn-icon-sm {
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  background: var(--surface-bg);
-  color: var(--text-muted);
-  font-size: 14px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.btn-icon-sm:hover {
-  border-color: var(--accent-primary);
-  color: var(--accent-primary);
-}
-
-.inspector-scroll {
-  flex: 1;
-  overflow-y: auto;
-  padding: 12px 14px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.inspector-section {
+.palette-tools {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--grid-line-faint);
 }
 
-.inspector-section:last-child {
-  border-bottom: none;
-  padding-bottom: 0;
+.palette-tools .grid-toolbar {
+  justify-content: flex-start;
+  gap: 5px;
+  flex-wrap: wrap;
 }
 
-.inspector-sec-label {
+.palette-tools textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.rules-drawer {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%) translateX(calc(100% - 26px));
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  display: flex;
+  align-items: stretch;
+  z-index: 35;
+  max-height: calc(100% - 32px);
+}
+
+.rules-drawer:hover,
+.rules-drawer:focus-within {
+  transform: translateY(-50%) translateX(0);
+}
+
+.rules-drawer.hidden {
+  display: none;
+}
+
+.rules-tab {
+  width: 26px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  padding: 12px 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  color: var(--text-muted);
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-right: none;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  box-shadow: -3px 2px 10px rgba(0, 0, 0, 0.25);
+  cursor: default;
+  user-select: none;
+}
+
+.rules-drawer:hover .rules-tab,
+.rules-drawer:focus-within .rules-tab {
+  color: var(--accent-primary);
+  border-color: var(--accent-primary);
+}
+
+.rules-content {
+  width: 248px;
+  padding: 12px 14px;
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-right: none;
+  box-shadow: -6px 4px 20px rgba(0, 0, 0, 0.35);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rules-title {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.8px;
   text-transform: uppercase;
   color: var(--text-muted);
-}
-
-.panel-desc {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--text-muted);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--grid-line-faint);
 }
 
 .panel-params {
@@ -2323,31 +2378,4 @@ textarea:focus {
 .param-switch input:checked + .param-switch-track::after {
   transform: translateX(15px);
   background: var(--accent-primary);
-}
-
-.panel-tools {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.panel-tools .grid-toolbar {
-  justify-content: flex-start;
-  gap: 6px;
-}
-
-.panel-tools textarea {
-  width: 100%;
-  box-sizing: border-box;
-}
-
-@media (max-width: 860px) {
-  .inspector-panel:not(.collapsed) {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 40;
-    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.38);
-  }
 }

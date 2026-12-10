@@ -140,10 +140,6 @@ def _apply_moves_to_faces(faces: Dict[str, List[List[str]]], moves: List[str]) -
     return out
 
 
-def _scrambled_faces(moves_str: str) -> Dict[str, List[List[str]]]:
-    return _apply_moves_to_faces(_solved_faces(), moves_str.split())
-
-
 META: Dict[str, Any] = {
     "slug": "rubiks_cube",
     "name": "Rubik's Cube",
@@ -151,28 +147,8 @@ META: Dict[str, Any] = {
     "renderer": "custom",
     "custom_view": "/renderers/custom/rubiks_cube.js",
     "description": "3x3x3 Rubik's Cube solver using Thistlethwaite's 4-phase group reduction algorithm.",
-    "presets": {
-        "Quick Scramble (6 moves)": {
-            "faces": _scrambled_faces("R U R' U' F' U"),
-        },
-        "T-Perm": {
-            "faces": _scrambled_faces("R U R' U' R' F R2 U' R' U' R U R' F'"),
-        },
-        "Checkerboard + Twist": {
-            "faces": _scrambled_faces("U2 D2 L2 R2 F2 B2 R U2 F' L"),
-        },
-        "Superflip (20-move)": {
-            "faces": _scrambled_faces("U R2 F B R B2 R U2 L B2 R U' D' R2 F R' L B2 U2 F2"),
-        },
-        "Deep Scramble": {
-            "faces": _scrambled_faces("F2 D' B L2 U R' F U2 L' B2 D R2 U' F' L D2 B' U R"),
-        },
-        "2-Gen <R, U> Scramble": {
-            "faces": _scrambled_faces("R U R' U R U2 R' U' R2 U R' U R U2 R2"),
-        },
-        "PLL (Jb-Perm)": {
-            "faces": _scrambled_faces("R U R' F' R U R' U' R' F R2 U' R' U'"),
-        },
+    "initial_state": {
+        "faces": _solved_faces(),
     },
     "params": [
         {

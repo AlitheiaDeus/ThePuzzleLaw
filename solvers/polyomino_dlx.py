@@ -46,14 +46,6 @@ PIECE_COLORS = [
 ]
 
 
-def _hole_board_8x8() -> List[List[int]]:
-    b = [[0] * 8 for _ in range(8)]
-    for r in (3, 4):
-        for c in (3, 4):
-            b[r][c] = -1
-    return b
-
-
 META: Dict[str, Any] = {
     "slug": "polyomino_dlx",
     "name": "Polyomino Tiling",
@@ -79,30 +71,9 @@ META: Dict[str, Any] = {
         "min_dim": 2,
         "max_dim": 12,
     },
-    "presets": {
-        "4x4 T-Tetrominoes": {
-            "board": [[0] * 4 for _ in range(4)],
-            "piece_set": "Custom",
-            "pieces": {
-                "T1": [list(pt) for pt in TETROMINOES["T"]],
-                "T2": [list(pt) for pt in TETROMINOES["T"]],
-                "T3": [list(pt) for pt in TETROMINOES["T"]],
-                "T4": [list(pt) for pt in TETROMINOES["T"]],
-            },
-        },
-        "4x5 Pentominoes": {
-            "board": [[0] * 5 for _ in range(4)],
-            "piece_set": "Custom",
-            "pieces": {k: [list(pt) for pt in PENTOMINOES[k]] for k in ("P", "U", "L", "Y")},
-        },
-        "6x10 Classic Pentominoes": {
-            "board": [[0] * 10 for _ in range(6)],
-            "piece_set": "Pentominoes (12)",
-        },
-        "8x8 Checkerboard Hole": {
-            "board": _hole_board_8x8(),
-            "piece_set": "Pentominoes (12)",
-        },
+    "initial_state": {
+        "board": [[0] * 10 for _ in range(6)],
+        "piece_set": "Pentominoes (12)",
     },
     "params": [
         {

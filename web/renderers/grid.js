@@ -14,7 +14,6 @@ import {
 } from "/renderers/motion.js";
 
 const BLOCK_TOKEN_BRUSHES = [
-  { token: "o", label: "Erase", kind: "erase" },
   { token: "x", label: "Wall (#)", kind: "terrain" },
   { token: "T", label: "Goal (★)", kind: "terrain" },
   { token: "t", label: "t", kind: "block" },
@@ -209,12 +208,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
         next.grid_dim = d;
         next.box_w = lay.box_w;
         next.box_h = lay.box_h;
-        next.board = Array.from({ length: d }, (_, r) =>
-          Array.from({ length: d }, (_, c) => {
-            const v = board[r]?.[c] ?? 0;
-            return v > d ? 0 : v;
-          }),
-        );
+        next.board = Array.from({ length: d }, () => Array(d).fill(gm.empty_val ?? 0));
         onEdit(next);
       });
       lbl.appendChild(sel);
@@ -254,6 +248,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
         const pad = document.createElement("div");
         pad.style.position = "absolute";
         pad.style.top = "100%";
+        pad.style.bottom = "auto";
         pad.style.left = "0";
         pad.style.marginTop = "4px";
         pad.style.display = "none";
@@ -311,15 +306,13 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
           permBuffer = "";
           next.board = makePermutationBoard(cr, cc, fillVal);
         } else if (mode === "token") {
-          const tMat = parseTokenMatrix(next.terrain, rows, cols);
-          const bMat = parseTokenMatrix(next.blocks, rows, cols);
-          const nextT = resizeMatrix(tMat, cr, cc, "o");
-          const nextB = resizeMatrix(bMat, cr, cc, "o");
+          const nextT = Array.from({ length: cr }, () => Array(cc).fill("o"));
+          const nextB = Array.from({ length: cr }, () => Array(cc).fill("o"));
           next.terrain = serializeTokenMatrix(nextT);
           next.blocks = serializeTokenMatrix(nextB);
           next.board = rebuildTokenBoard(nextT, nextB);
         } else {
-          next.board = resizeMatrix(board, cr, cc, fillVal);
+          next.board = Array.from({ length: cr }, () => Array(cc).fill(fillVal));
         }
         if ("rows" in next) next.rows = cr;
         if ("cols" in next) next.cols = cc;
@@ -328,16 +321,16 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
           if (activeZoneBrush >= cr) activeZoneBrush = 0;
         }
         if (Array.isArray(next.clues)) {
-          next.clues = resizeMatrix(next.clues, cr, cc, null);
+          next.clues = Array.from({ length: cr }, () => Array(cc).fill(null));
         }
         if (Array.isArray(next.row_clues) && Array.isArray(next.col_clues)) {
-          next.row_clues = Array.from({ length: cr }, (_, r) => next.row_clues[r] || []);
-          next.col_clues = Array.from({ length: cc }, (_, c) => next.col_clues[c] || []);
+          next.row_clues = Array.from({ length: cr }, () => []);
+          next.col_clues = Array.from({ length: cc }, () => []);
           next.board = Array.from({ length: cr }, () => Array(cc).fill(0));
         }
         if (Array.isArray(next.h_walls) && Array.isArray(next.v_walls)) {
-          next.h_walls = resizeMatrix(next.h_walls, cr + 1, cc, 0);
-          next.v_walls = resizeMatrix(next.v_walls, cr, cc + 1, 0);
+          next.h_walls = Array.from({ length: cr + 1 }, () => Array(cc).fill(0));
+          next.v_walls = Array.from({ length: cr }, () => Array(cc + 1).fill(0));
         }
         onEdit(next);
       };
@@ -557,7 +550,10 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
     const maxVal = renderState.num_colors ? renderState.num_colors - 1 : (gm.max_val ?? 5);
     const minVal = gm.min_val ?? 0;
     const emptyVal = gm.empty_val ?? 0;
-    const hideEmpty = Boolean(gm.hide_empty_brush);
+    const hideEmpty =
+      Boolean(gm.hide_empty_brush) ||
+      colors[String(emptyVal)] === "empty" ||
+      colors[String(emptyVal)] === "transparent";
     const brushLabels = gm.brush_labels || null;
     const validVals = [];
     for (let v = minVal; v <= maxVal; v++) {
@@ -663,6 +659,9 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
   const boardEl = document.createElement("div");
   boardEl.className = "board-frame";
   boardEl.style.gridTemplateColumns = `repeat(${cols}, ${cellSize}px)`;
+  if (canEdit) {
+    boardEl.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
 
   if (mode === "permutation" && canEdit && permInputMode === "type") {
     const maxPerm = rows * cols - 1;
@@ -872,10 +871,12 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
             next.zones[r][c] = targetZone;
             onEdit(next);
           };
+          cell.addEventListener("contextmenu", (e) => e.preventDefault());
           cell.addEventListener("pointerdown", (e) => {
             e.preventDefault();
-            beginDragPaint(`zone:${r},${c}`, activeZoneBrush);
-            applyZone(activeZoneBrush);
+            const targetZone = e.button === 2 ? 0 : activeZoneBrush;
+            beginDragPaint(`zone:${r},${c}`, targetZone);
+            applyZone(targetZone);
           });
           cell.addEventListener("pointerenter", () => {
             const target = continueDragPaint(`zone:${r},${c}`);
@@ -883,6 +884,17 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
           });
         } else if (editSubMode === "clue" && Array.isArray(renderState.clues)) {
           cell.tabIndex = 0;
+          cell.addEventListener("contextmenu", (e) => e.preventDefault());
+          cell.addEventListener("pointerdown", (e) => {
+            if (e.button === 2) {
+              e.preventDefault();
+              if (renderState.clues[r][c] !== null && renderState.clues[r][c] !== undefined) {
+                const next = JSON.parse(JSON.stringify(renderState));
+                next.clues[r][c] = null;
+                onEdit(next);
+              }
+            }
+          });
           cell.addEventListener("click", () => {
             const next = JSON.parse(JSON.stringify(renderState));
             const cur = next.clues[r][c];
@@ -905,7 +917,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
             const next = JSON.parse(JSON.stringify(renderState));
             const tMat = parseTokenMatrix(next.terrain, rows, cols);
             const bMat = parseTokenMatrix(next.blocks, rows, cols);
-            const brushDef = BLOCK_TOKEN_BRUSHES.find((b) => b.token === brushToken) || BLOCK_TOKEN_BRUSHES[0];
+            const brushDef = BLOCK_TOKEN_BRUSHES.find((b) => b.token === brushToken) || { token: "o", kind: "erase" };
             if (brushDef.kind === "erase") {
               tMat[r][c] = "o";
               bMat[r][c] = "o";
@@ -933,6 +945,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
             if (target !== null) applyToken(target);
           });
         } else if (mode === "permutation") {
+          cell.addEventListener("contextmenu", (e) => e.preventDefault());
           if (permInputMode === "swap") {
             cell.draggable = true;
             cell.addEventListener("dragstart", (e) => {
@@ -1007,7 +1020,8 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
             e.preventDefault();
             const minV = gm.min_val ?? 0;
             const maxV = gm.max_val ?? 1;
-            const targetVal = e.button === 2 ? minV : (val >= maxV ? minV : val + 1);
+            const eraseVal = gm.empty_val ?? (minV < 0 ? 0 : minV);
+            const targetVal = e.button === 2 ? eraseVal : (val >= maxV ? minV : val + 1);
             beginDragPaint(`cyc:${r},${c}`, targetVal);
             if (val !== targetVal) {
               const next = JSON.parse(JSON.stringify(renderState));
@@ -1026,6 +1040,18 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
           });
         } else {
           cell.tabIndex = 0;
+          cell.addEventListener("contextmenu", (e) => e.preventDefault());
+          cell.addEventListener("pointerdown", (e) => {
+            if (e.button === 2) {
+              e.preventDefault();
+              const emptyVal = gm.empty_val ?? 0;
+              if (val !== emptyVal) {
+                const next = JSON.parse(JSON.stringify(renderState));
+                next.board[r][c] = emptyVal;
+                onEdit(next);
+              }
+            }
+          });
           cell.addEventListener("click", () => {
             const next = JSON.parse(JSON.stringify(renderState));
             if (mode === "cycle" || mode === "binary") {
@@ -1183,6 +1209,18 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
             hit.style.cursor = "pointer";
             hit.addEventListener("mouseenter", () => { if (!isOn) line.setAttribute("stroke", "rgba(255,0,127,0.35)"); });
             hit.addEventListener("mouseleave", () => { if (!isOn) line.setAttribute("stroke", "transparent"); });
+            hit.addEventListener("contextmenu", (e) => e.preventDefault());
+            hit.addEventListener("pointerdown", (e) => {
+              if (e.button === 2) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (isOn) {
+                  const next = JSON.parse(JSON.stringify(renderState));
+                  next.h_walls[r][c] = 0;
+                  onEdit(next);
+                }
+              }
+            });
             hit.addEventListener("click", (e) => {
               e.stopPropagation();
               const next = JSON.parse(JSON.stringify(renderState));
@@ -1222,6 +1260,18 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
             hit.style.cursor = "pointer";
             hit.addEventListener("mouseenter", () => { if (!isOn) line.setAttribute("stroke", "rgba(255,0,127,0.35)"); });
             hit.addEventListener("mouseleave", () => { if (!isOn) line.setAttribute("stroke", "transparent"); });
+            hit.addEventListener("contextmenu", (e) => e.preventDefault());
+            hit.addEventListener("pointerdown", (e) => {
+              if (e.button === 2) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (isOn) {
+                  const next = JSON.parse(JSON.stringify(renderState));
+                  next.v_walls[r][c] = 0;
+                  onEdit(next);
+                }
+              }
+            });
             hit.addEventListener("click", (e) => {
               e.stopPropagation();
               const next = JSON.parse(JSON.stringify(renderState));
@@ -1554,7 +1604,16 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
       }
       if (canEdit) {
         chip.style.cursor = "pointer";
-        chip.title = "Click to edit clue numbers (space-separated)";
+        chip.title = "Click to edit clue numbers (right-click to clear)";
+        chip.addEventListener("contextmenu", (e) => {
+          e.preventDefault();
+          if (clueList.length > 0) {
+            const next = JSON.parse(JSON.stringify(renderState));
+            if (isCol) next.col_clues[idx] = [];
+            else next.row_clues[idx] = [];
+            onEdit(next);
+          }
+        });
         chip.addEventListener("click", () => {
           if (chip.querySelector("input")) return;
           const inp = document.createElement("input");

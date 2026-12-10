@@ -162,66 +162,6 @@ def _compute_lit(
     return [[r, c] for r, c in sorted(visited)]
 
 
-# --- Verified Presets ---
-
-# Preset 1: User's exact 5x5 Start-to-End Sliding Pipe puzzle
-_PRESET_5X5_USER = parse_pipe_text(
-    """
-    b, ns, ew, se, [w]
-    ne, se, ns, ew, (s)
-    ew, ne, sw, nw, ew
-    ns, ew, nw, ns, ns
-    se, sw, ne, nw, b
-    """,
-    slide_mode="blank",
-    no_loops=True,
-    use_all_pipes=False,
-    wrap_pipes=False,
-)
-
-# Preset 2: 4x4 Locked & Hazard (routes around hazard X through locked ew! tile)
-_PRESET_4X4_HAZARD = parse_pipe_text(
-    """
-    (s), ew, ns, se
-    b, X, sw, ew
-    ns, ew!, ne, nw
-    ne, b, se, [w]
-    """,
-    slide_mode="blank",
-    no_loops=True,
-    use_all_pipes=False,
-    wrap_pipes=False,
-)
-
-# Preset 3: 4x4 Wrapped Blank Slide
-_PRESET_4X4_WRAP_BLANK = parse_pipe_text(
-    """
-    (e), b, sw, ew
-    ns, se, ew, nw
-    ne, ns, ew, b
-    ew, nw, ne, [w]
-    """,
-    slide_mode="wrap_blank",
-    no_loops=True,
-    use_all_pipes=False,
-    wrap_pipes=False,
-)
-
-# Preset 4: 4x4 Torus Row/Col Shift (no blanks needed; shift rows/cols cyclically!)
-_PRESET_4X4_TORUS = parse_pipe_text(
-    """
-    (e)!, ew, sw, ne
-    nw, se, ns, ew
-    ew, ns, ne, sw
-    se, nw, ew, [w]!
-    """,
-    slide_mode="torus_shift",
-    no_loops=True,
-    use_all_pipes=False,
-    wrap_pipes=False,
-)
-
-
 META: Dict[str, Any] = {
     "slug": "pipe_slide",
     "name": "Sliding Pipe",
@@ -232,11 +172,15 @@ META: Dict[str, Any] = {
         "Solves non-rotating sliding pipe puzzles (Roll the Ball / Torus Pipe) using informed A* search. "
         "Supports blank sliding, wrapped blank sliding, toroidal row/col shifts, locked tiles, and hazards."
     ),
-    "presets": {
-        "5x5 Start-to-End (Classic)": _PRESET_5X5_USER,
-        "4x4 Locked & Hazard": _PRESET_4X4_HAZARD,
-        "4x4 Wrapped Blank": _PRESET_4X4_WRAP_BLANK,
-        "4x4 Torus Row/Col Shift": _PRESET_4X4_TORUS,
+    "initial_state": {
+        "rows": 5,
+        "cols": 5,
+        "slide_mode": "blank",
+        "no_loops": True,
+        "use_all_pipes": False,
+        "wrap_pipes": False,
+        "cells": [[_cell(0, role="blank", locked=False) for _ in range(5)] for _ in range(5)],
+        "lit": [],
     },
     "params": [
         {

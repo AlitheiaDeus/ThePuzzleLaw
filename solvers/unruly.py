@@ -22,27 +22,9 @@ META: Dict[str, Any] = {
         "min_dim": 4,
         "max_dim": 10,
     },
-    "presets": {
-        "6x6": {
-            "unique_rows_cols": True,
-            "board": [
-                [0, 1, 0, 1, 0, 0],
-                [0, 0, 0, 0, 2, 0],
-                [0, 2, 0, 0, 0, 0],
-                [0, 0, 1, 0, 0, 0],
-                [2, 0, 0, 0, 0, 0],
-                [0, 0, 0, 0, 0, 1],
-            ],
-        },
-        "4x4": {
-            "unique_rows_cols": True,
-            "board": [
-                [1, 0, 0, 0],
-                [0, 0, 2, 0],
-                [0, 1, 0, 0],
-                [0, 0, 0, 2],
-            ],
-        },
+    "initial_state": {
+        "unique_rows_cols": True,
+        "board": [[0] * 6 for _ in range(6)],
     },
     "params": [
         {"key": "unique_rows_cols", "label": "Unique Rows & Cols", "type": "bool", "default": True}

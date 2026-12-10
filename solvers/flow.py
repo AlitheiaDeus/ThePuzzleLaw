@@ -34,27 +34,9 @@ META: Dict[str, Any] = {
         "min_dim": 3,
         "max_dim": 9,
     },
-    "presets": {
-        "5x5": {
-            "mode": "numberlink",
-            "board": [
-                [1, 0, 0, 0, 2],
-                [3, 4, 0, 0, 0],
-                [0, 0, 1, 3, 0],
-                [0, 0, 4, 0, 0],
-                [0, 0, 0, 0, 2],
-            ],
-        },
-        "5x5 Checkpoints": {
-            "mode": "checkpoints",
-            "board": [
-                [1, 0, 0, 0, 0],
-                [0, 0, 0, 2, 0],
-                [0, 0, 0, 0, 0],
-                [0, 3, 0, 0, 0],
-                [0, 0, 0, 0, 4],
-            ],
-        },
+    "initial_state": {
+        "mode": "numberlink",
+        "board": [[0] * 5 for _ in range(5)],
     },
     "params": [
         {

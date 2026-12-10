@@ -23,60 +23,11 @@ META: Dict[str, Any] = {
         "max_dim": 9,
         "zone_editable": True,
     },
-    "presets": {
-        "5x5 Rook+King": {
-            "piece_type": "Rook + King",
-            "stars_per_unit": "1",
-            "zones": [
-                [0, 0, 1, 1, 1],
-                [0, 2, 2, 1, 3],
-                [0, 2, 4, 3, 3],
-                [2, 2, 4, 4, 3],
-                [4, 4, 4, 3, 3],
-            ],
-            "board": [[0] * 5 for _ in range(5)],
-        },
-        "6x6 Queen": {
-            "piece_type": "Queen",
-            "stars_per_unit": "1",
-            "zones": [
-                [0, 0, 1, 1, 2, 2],
-                [0, 0, 1, 2, 2, 3],
-                [0, 1, 1, 3, 3, 3],
-                [4, 4, 5, 5, 3, 3],
-                [4, 4, 5, 5, 5, 3],
-                [4, 4, 4, 5, 5, 5],
-            ],
-            "board": [[0] * 6 for _ in range(6)],
-        },
-        "6x6 Rook+King": {
-            "piece_type": "Rook + King",
-            "stars_per_unit": "1",
-            "zones": [
-                [0, 0, 0, 1, 1, 2],
-                [0, 3, 0, 1, 2, 2],
-                [3, 3, 1, 1, 2, 4],
-                [3, 5, 5, 4, 4, 4],
-                [3, 5, 5, 5, 4, 4],
-                [5, 5, 5, 4, 4, 4],
-            ],
-            "board": [[0] * 6 for _ in range(6)],
-        },
-        "8x8 2-Star Battle": {
-            "piece_type": "Rook + King",
-            "stars_per_unit": "2",
-            "zones": [
-                [0, 0, 0, 1, 1, 2, 2, 2],
-                [0, 0, 1, 1, 2, 2, 2, 2],
-                [0, 0, 1, 1, 1, 3, 2, 3],
-                [0, 4, 5, 1, 3, 3, 3, 3],
-                [4, 4, 5, 5, 3, 6, 6, 3],
-                [4, 5, 5, 6, 6, 6, 6, 3],
-                [4, 4, 5, 5, 7, 6, 7, 7],
-                [4, 4, 5, 5, 7, 7, 7, 7],
-            ],
-            "board": [[0] * 8 for _ in range(8)],
-        },
+    "initial_state": {
+        "piece_type": "Rook + King",
+        "stars_per_unit": "1",
+        "zones": [[r] * 5 for r in range(5)],
+        "board": [[0] * 5 for _ in range(5)],
     },
     "params": [
         {

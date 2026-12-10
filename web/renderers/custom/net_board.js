@@ -20,11 +20,10 @@ const SHAPE_TOOLS = [
   { id: "source", label: "◉ Source", mask: null, role: "source" },
   { id: "bulb", label: "◎ Bulb", mask: null, role: "bulb" },
   { id: "hazard", label: "⚠ Hazard", mask: 0, role: "hazard" },
-  { id: "hole", label: "□ Hole", mask: 0, role: "hole" },
   { id: "wall", label: "✕ Wall", mask: 0, role: "wall" },
 ];
 
-let activeTool = "rotate";
+let activeTool = "line";
 let activeColor = 0; // 0 = neutral, 1..4 = color channel
 let showTextDrawer = false;
 
@@ -36,22 +35,11 @@ function makeEmptyNet(rows, cols, base) {
     no_loops: Boolean(base?.no_loops ?? true),
     require_all_lit: Boolean(base?.require_all_lit ?? true),
     cells: Array.from({ length: rows }, () =>
-      Array.from({ length: cols }, () => ({ mask: N | S, role: "pipe", color: 0, locked: false }))
+      Array.from({ length: cols }, () => ({ mask: 0, role: "hole", color: 0, locked: false }))
     ),
     lit: [],
     cell_colors: Array.from({ length: rows }, () => Array(cols).fill(0)),
   };
-}
-
-function resizeNet(state, newRows, newCols) {
-  const next = makeEmptyNet(newRows, newCols, state);
-  const oldCells = state?.cells || [];
-  for (let r = 0; r < Math.min(oldCells.length, newRows); r++) {
-    for (let c = 0; c < Math.min(oldCells[r].length, newCols); c++) {
-      next.cells[r][c] = cloneState(oldCells[r][c]);
-    }
-  }
-  return next;
 }
 
 export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null, panelTools = null) {
@@ -98,7 +86,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     }
     sizeSel.addEventListener("change", () => {
       const d = Number(sizeSel.value);
-      onEdit(resizeNet(renderState, d, d));
+      onEdit(makeEmptyNet(d, d, renderState));
     });
     bar.appendChild(sizeSel);
 
@@ -139,7 +127,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     palette.style.flexWrap = "wrap";
     palette.style.gap = "5px";
     palette.style.justifyContent = "center";
-    palette.style.maxWidth = "640px";
+    palette.style.maxWidth = "100%";
 
     for (const tool of SHAPE_TOOLS) {
       const btn = document.createElement("button");
@@ -167,7 +155,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       drawer.style.display = "flex";
       drawer.style.flexDirection = "column";
       drawer.style.gap = "6px";
-      drawer.style.width = "min(520px, 95%)";
+      drawer.style.width = "100%";
       const ta = document.createElement("textarea");
       ta.rows = Math.max(4, rows);
       ta.value = formatPipeGridText(renderState);
@@ -214,6 +202,9 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
   grid.style.background = "var(--bg-panel)";
   grid.style.border = wrap ? "2px dashed var(--accent-secondary)" : "2px solid var(--border)";
   grid.style.boxShadow = "0 6px 22px rgba(0,0,0,0.18)";
+  if (editable) {
+    grid.addEventListener("contextmenu", (ev) => ev.preventDefault());
+  }
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -243,10 +234,15 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       tile.innerHTML = renderPipeCellSvg(cell, { litColor: litCol, isLit, wrapEdges });
 
       if (editable) {
-        tile.title = "Click to apply active tool (right-click to lock/unlock)";
-        tile.addEventListener("click", () => {
+        tile.title = "Click to apply tool · Right-click to erase · Shift+Click or 🔒 to lock";
+        tile.addEventListener("click", (ev) => {
           const next = cloneState(renderState);
           const target = next.cells[r][c];
+          if (ev.shiftKey) {
+            target.locked = !target.locked;
+            onEdit(next);
+            return;
+          }
           const tool = SHAPE_TOOLS.find((t) => t.id === activeTool);
           if (!tool) return;
           if (tool.id === "rotate") {
@@ -272,7 +268,9 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         tile.addEventListener("contextmenu", (ev) => {
           ev.preventDefault();
           const next = cloneState(renderState);
-          next.cells[r][c].locked = !next.cells[r][c].locked;
+          next.cells[r][c] = { mask: 0, role: "hole", color: 0, locked: false };
+          next.lit = [];
+          next.cell_colors = Array.from({ length: rows }, () => Array(cols).fill(0));
           onEdit(next);
         });
       } else if (prevCells && prevCells[r]?.[c]?.mask !== cell.mask) {
@@ -291,7 +289,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     const hint = document.createElement("div");
     hint.style.fontSize = "12px";
     hint.style.color = "var(--text-muted)";
-    hint.textContent = "Click tiles to rotate or paint · Right-click to toggle lock · Dashed border = toroidal wrap";
+    hint.textContent = "Click to rotate/paint · Right-click to erase · Shift+Click or 🔒 to lock";
     toolsHost.appendChild(hint);
   }
 

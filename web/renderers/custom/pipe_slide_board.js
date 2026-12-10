@@ -12,7 +12,6 @@ import {
 const SLIDE_BRUSHES = [
   { id: "rotate_tile", label: "↻ Turn Tile", kind: "action" },
   { id: "lock", label: "🔒 Lock", kind: "action" },
-  { id: "blank", label: "□ Blank (b)", mask: 0, role: "blank" },
   { id: "ns", label: "┃ ns", mask: N | S, role: "pipe" },
   { id: "ew", label: "━ ew", mask: E | W, role: "pipe" },
   { id: "ne", label: "┗ ne", mask: N | E, role: "pipe" },
@@ -26,7 +25,7 @@ const SLIDE_BRUSHES = [
   { id: "wall", label: "✕ Wall (#)", mask: 0, role: "wall" },
 ];
 
-let activeBrush = "blank";
+let activeBrush = "ns";
 let showTextDrawer = false;
 
 function makeEmptySlide(rows, cols, base) {
@@ -42,17 +41,6 @@ function makeEmptySlide(rows, cols, base) {
     ),
     lit: [],
   };
-}
-
-function resizeSlide(state, newRows, newCols) {
-  const next = makeEmptySlide(newRows, newCols, state);
-  const oldCells = state?.cells || [];
-  for (let r = 0; r < Math.min(oldCells.length, newRows); r++) {
-    for (let c = 0; c < Math.min(oldCells[r].length, newCols); c++) {
-      next.cells[r][c] = cloneState(oldCells[r][c]);
-    }
-  }
-  return next;
 }
 
 export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null, panelTools = null) {
@@ -94,7 +82,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     }
     sizeSel.addEventListener("change", () => {
       const d = Number(sizeSel.value);
-      onEdit(resizeSlide(renderState, d, d));
+      onEdit(makeEmptySlide(d, d, renderState));
     });
     bar.appendChild(sizeSel);
 
@@ -114,7 +102,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     palette.style.flexWrap = "wrap";
     palette.style.gap = "5px";
     palette.style.justifyContent = "center";
-    palette.style.maxWidth = "660px";
+    palette.style.maxWidth = "100%";
 
     for (const brush of SLIDE_BRUSHES) {
       const btn = document.createElement("button");
@@ -141,7 +129,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       drawer.style.display = "flex";
       drawer.style.flexDirection = "column";
       drawer.style.gap = "6px";
-      drawer.style.width = "min(520px, 95%)";
+      drawer.style.width = "100%";
 
       const ta = document.createElement("textarea");
       ta.rows = Math.max(5, rows);
@@ -195,6 +183,9 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
   grid.style.background = "var(--bg-panel)";
   grid.style.border = isWrappedMode ? "2px dashed var(--accent-secondary)" : "2px solid var(--border)";
   grid.style.boxShadow = "0 6px 22px rgba(0,0,0,0.18)";
+  if (editable) {
+    grid.addEventListener("contextmenu", (ev) => ev.preventDefault());
+  }
 
   const tileEls = new Map();
 
@@ -225,10 +216,17 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       tile.innerHTML = renderPipeCellSvg(cell, { isLit, litColor: isLit ? 1 : 0, wrapEdges });
 
       if (editable) {
-        tile.title = "Click to paint · Right-click to toggle lock";
-        tile.addEventListener("click", () => {
+        tile.title = "Click to paint · Right-click to erase · Shift+Click or 🔒 to lock";
+        tile.addEventListener("click", (ev) => {
           const next = cloneState(renderState);
           const target = next.cells[r][c];
+          if (ev.shiftKey) {
+            if (target.role === "pipe") {
+              target.locked = !target.locked;
+              onEdit(next);
+            }
+            return;
+          }
           const brush = SLIDE_BRUSHES.find((b) => b.id === activeBrush);
           if (!brush) return;
           if (brush.id === "rotate_tile") {
@@ -248,10 +246,9 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         tile.addEventListener("contextmenu", (ev) => {
           ev.preventDefault();
           const next = cloneState(renderState);
-          if (next.cells[r][c].role === "pipe") {
-            next.cells[r][c].locked = !next.cells[r][c].locked;
-            onEdit(next);
-          }
+          next.cells[r][c] = { mask: 0, role: "blank", locked: false };
+          next.lit = [];
+          onEdit(next);
         });
       }
 

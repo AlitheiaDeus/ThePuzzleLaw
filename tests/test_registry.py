@@ -21,6 +21,9 @@ def test_all_solvers_discovered_and_valid():
         "palisade",
         "peg_solitaire",
         "pipe_slide",
+        "poly_slitherlink",
+        "polyomino_dlx",
+        "rubiks_cube",
         "sliding_tile",
         "sudoku",
         "tower_of_hanoi",
@@ -40,4 +43,5 @@ def test_all_solvers_discovered_and_valid():
         assert meta["name"]
         assert meta["category"] in {"Cipher", "Path", "State"}
         assert meta["renderer"] in ("grid", "text", "stack", "custom")
-        assert isinstance(meta["presets"], dict) and len(meta["presets"]) >= 1
+        assert "presets" not in meta
+        assert isinstance(meta["initial_state"], dict)

@@ -4,7 +4,6 @@ import { animateStackTransfer, animateDropIn, drawMoveArrow } from "/renderers/m
 const TUBE_COLORS = PALETTE_ORDER;
 const COLOR_INITIAL_HINTS = INITIAL_HINT_MAP;
 
-const ERASER_TOKEN = "__ERASER__";
 const MAX_TUBES = 24;
 const MAX_CAP = 10;
 
@@ -341,7 +340,7 @@ function render(stage, solver, renderState, highlights, editable, onEdit, setSol
   }
 
   // Ensure activeBrush points to something valid
-  if (activeBrush !== ERASER_TOKEN && !paletteSeen.has(tokenKey(activeBrush))) {
+  if (!paletteSeen.has(tokenKey(activeBrush))) {
     activeBrush = paletteTokens[0] ?? 0;
   }
 
@@ -389,7 +388,7 @@ function render(stage, solver, renderState, highlights, editable, onEdit, setSol
       btnLabels.type = "button";
       btnLabels.className = "btn";
       btnLabels.textContent = labelStyle === "123" ? "Labels: 123" : "Labels: ABC";
-      btnLabels.title = "Toggle numeric (1,2,3) vs letter (A,B,C) display for numeric presets";
+      btnLabels.title = "Toggle numeric (1,2,3) vs letter (A,B,C) display for numeric boards";
       btnLabels.addEventListener("click", () => {
         labelStyle = labelStyle === "123" ? "ABC" : "123";
         render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
@@ -404,24 +403,11 @@ function render(stage, solver, renderState, highlights, editable, onEdit, setSol
     pLbl.textContent = "Brush:";
     bar.appendChild(pLbl);
 
-    const eraserBtn = document.createElement("button");
-    eraserBtn.type = "button";
-    eraserBtn.className = "btn" + (activeBrush === ERASER_TOKEN ? " btn-solve" : "");
-    eraserBtn.style.padding = "3px 8px";
-    eraserBtn.style.fontSize = "11px";
-    eraserBtn.textContent = "Erase";
-    eraserBtn.title = "Eraser (or Right-click any slot)";
-    eraserBtn.addEventListener("click", () => {
-      activeBrush = ERASER_TOKEN;
-      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
-    });
-    bar.appendChild(eraserBtn);
-
     for (const tok of paletteTokens) {
       const bg = colorMap.get(tokenKey(tok)) || "#888";
       const sw = document.createElement("button");
       sw.type = "button";
-      const isSelected = activeBrush !== ERASER_TOKEN && tokenKey(activeBrush) === tokenKey(tok);
+      const isSelected = tokenKey(activeBrush) === tokenKey(tok);
       sw.className = "palette-swatch" + (isSelected ? " selected" : "");
       sw.style.background = bg;
       sw.style.color = contrastTextColor(bg);
@@ -534,6 +520,7 @@ function render(stage, solver, renderState, highlights, editable, onEdit, setSol
   rack.className = "tubes-rack";
   if (editable) {
     rack.tabIndex = 0;
+    rack.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 
   const makeInsertBtn = (insertIdx) => {
@@ -663,9 +650,7 @@ function render(stage, solver, renderState, highlights, editable, onEdit, setSol
           cursor = { tubeIdx: idx, slotIdx: s };
           focusRackAfterRender = true;
           let nextVal;
-          if (activeBrush === ERASER_TOKEN) {
-            nextVal = null;
-          } else if (hasVal && tokenKey(val) === tokenKey(activeBrush)) {
+          if (hasVal && tokenKey(val) === tokenKey(activeBrush)) {
             nextVal = null;
           } else {
             nextVal = activeBrush;
@@ -1036,19 +1021,19 @@ function renderHanoi(stage, solver, renderState, highlights, editable, onEdit, s
         if (hanoiSelectedPeg === null) {
           if (peg.length === 0) return;
           hanoiSelectedPeg = pIdx;
-          renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+          renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
           return;
         }
         if (hanoiSelectedPeg === pIdx) {
           hanoiSelectedPeg = null;
-          renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+          renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
           return;
         }
         const srcPeg = pegs[hanoiSelectedPeg];
         const dstPeg = pegs[pIdx];
         if (!srcPeg || srcPeg.length === 0) {
           hanoiSelectedPeg = null;
-          renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+          renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
           return;
         }
         const movingDisk = srcPeg[srcPeg.length - 1];
@@ -1062,7 +1047,7 @@ function renderHanoi(stage, solver, renderState, highlights, editable, onEdit, s
         } else {
           // Switch selection to clicked peg if it has a disk
           hanoiSelectedPeg = dstPeg.length > 0 ? pIdx : null;
-          renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+          renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
         }
       });
     }

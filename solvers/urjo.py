@@ -23,39 +23,9 @@ META: Dict[str, Any] = {
         "min_dim": 4,
         "max_dim": 8,
     },
-    "presets": {
-        "6x6": {
-            "board": [
-                [2, 0, 0, 0, 1, 0],
-                [0, 1, 0, 0, 0, 0],
-                [0, 0, 1, 2, 0, 0],
-                [0, 0, 2, 1, 0, 0],
-                [2, 0, 0, 0, 1, 0],
-                [0, 0, 0, 0, 0, 1],
-            ],
-            "clues": [
-                [2, None, None, None, 3, None],
-                [None, 3, None, None, None, None],
-                [None, None, 4, 4, None, None],
-                [None, None, 3, 4, None, None],
-                [1, None, None, None, 3, None],
-                [None, None, None, None, None, 1],
-            ],
-        },
-        "4x4": {
-            "board": [
-                [2, 0, 0, 0],
-                [0, 2, 1, 0],
-                [0, 0, 0, 0],
-                [0, 0, 0, 2],
-            ],
-            "clues": [
-                [1, None, None, None],
-                [None, 4, 4, None],
-                [None, None, None, None],
-                [None, None, None, 1],
-            ],
-        },
+    "initial_state": {
+        "board": [[0] * 4 for _ in range(4)],
+        "clues": [[None] * 4 for _ in range(4)],
     },
     "params": [],
 }

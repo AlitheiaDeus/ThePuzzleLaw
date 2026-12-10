@@ -3,7 +3,6 @@ import { resolveColor, colorTint } from "/renderers/palette.js";
 import { animateSlide, animatePop, drawMoveArrow } from "/renderers/motion.js";
 
 const BRUSHES = [
-  { token: "o", label: "Erase", kind: "erase", color: "transparent" },
   { token: "x", label: "Wall (#)", kind: "terrain", color: resolveColor("wall") },
   { token: "T", label: "Goal (★)", kind: "terrain", color: colorTint("green", 35) },
   { token: "t", label: "Target (Yellow)", kind: "block", color: resolveColor("yellow") },
@@ -559,6 +558,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       const pad = document.createElement("div");
       pad.style.position = "absolute";
       pad.style.top = "100%";
+      pad.style.bottom = "auto";
       pad.style.left = "0";
       pad.style.marginTop = "4px";
       pad.style.display = "none";
@@ -609,12 +609,17 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         colsCtrl.inp.value = String(nc);
         return;
       }
-      const nt = parseTokenMatrix(renderState.terrain, nr, nc);
-      const nb = parseTokenMatrix(renderState.blocks, nr, nc);
+      const nt = Array.from({ length: nr }, () => Array(nc).fill("o"));
+      const nb = Array.from({ length: nr }, () => Array(nc).fill("o"));
       const next = JSON.parse(JSON.stringify(renderState));
       next.terrain = serializeTokenMatrix(nt);
       next.blocks = serializeTokenMatrix(nb);
       next.board = rebuildBoard(nt, nb);
+      next.chains = [];
+      delete next.portal_links;
+      chainSourceToken = null;
+      portalLinkSource = null;
+      portalPairNum = 0;
       delete next.pieces;
       onEdit(next);
     };
@@ -627,25 +632,6 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         if (e.key === "Enter") { applyDims(); inp.blur(); }
       });
     }
-
-    const btnClear = document.createElement("button");
-    btnClear.className = "btn";
-    btnClear.textContent = "Clear";
-    btnClear.addEventListener("click", () => {
-      const nt = Array.from({ length: rows }, () => Array(cols).fill("o"));
-      const nb = Array.from({ length: rows }, () => Array(cols).fill("o"));
-      const next = JSON.parse(JSON.stringify(renderState));
-      next.terrain = serializeTokenMatrix(nt);
-      next.blocks = serializeTokenMatrix(nb);
-      next.board = rebuildBoard(nt, nb);
-      next.chains = [];
-      delete next.portal_links;
-      chainSourceToken = null;
-      portalLinkSource = null;
-      portalPairNum = 0;
-      delete next.pieces;
-      onEdit(next);
-    });
 
     const btnNewPiece = document.createElement("button");
     btnNewPiece.className = "btn" + (autoNewPiece ? " btn-solve" : "");
@@ -672,7 +658,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
     });
 
-    topBar.append(rowsCtrl.wrap, colsCtrl.wrap, btnClear, btnNewPiece, btnIceMod, btnText);
+    topBar.append(rowsCtrl.wrap, colsCtrl.wrap, btnNewPiece, btnIceMod, btnText);
     toolsHost.appendChild(topBar);
 
     // 2. Brush Bar
@@ -1127,7 +1113,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
 
           dragActive = true;
           dragVisited = new Set([`${r},${c}`]);
-          dragErase = e.button === 2 || activeBrush === "o";
+          dragErase = e.button === 2;
 
           if (dragErase) {
             dragToken = "o";

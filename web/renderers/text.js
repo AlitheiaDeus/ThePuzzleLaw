@@ -14,6 +14,11 @@ export function renderText(stage, solver, renderState, editable, onEdit) {
   inArea.value = renderState?.text || "";
   inArea.readOnly = !editable;
   if (editable) {
+    inArea.addEventListener("input", () => {
+      if (renderState && typeof renderState === "object") {
+        renderState.text = inArea.value;
+      }
+    });
     inArea.addEventListener("change", () => {
       onEdit({ ...renderState, text: inArea.value });
     });

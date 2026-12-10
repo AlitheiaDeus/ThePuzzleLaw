@@ -33,44 +33,12 @@ META: Dict[str, Any] = {
         "min_dim": 3,
         "max_dim": 15,
     },
-    "presets": {
-        "Portal Chains": {
-            "terrain": (
-                "A B o o o o o o D C\n"
-                "A B o o o o o o D C\n"
-                "A B o o T o o o D C\n"
-                "D C o o o o o o A B\n"
-                "D C o o o o o o A B\n"
-                "D C o o o o o o A B"
-            ),
-            "blocks": (
-                "t' o o o o o o o o w'\n"
-                "o  o o o o o o o o w'\n"
-                "o  o g' o o o o o o w'\n"
-                "e' o o o o o o o o o\n"
-                "e' o o o o o o o o o\n"
-                "e' o o o o o o o o o"
-            ),
-            "chains": [
-                [["t", "g"], "same"],
-                [["w", "e"], "invert"],
-            ],
-        },
-        "Ice Target": {
-            "terrain": (
-                "o o o x o\n"
-                "o x o o o\n"
-                "o o o x T\n"
-                "o o o o x"
-            ),
-            "blocks": (
-                "t' o o o o\n"
-                "o  o b o o\n"
-                "o  o b o o\n"
-                "o  o o o o"
-            ),
-            "chains": [],
-        },
+    "initial_state": {
+        "terrain": "\n".join([" ".join(["o"] * 6) for _ in range(6)]),
+        "blocks": "\n".join([" ".join(["o"] * 6) for _ in range(6)]),
+        "board": [[""] * 6 for _ in range(6)],
+        "pieces": [[-1] * 6 for _ in range(6)],
+        "chains": [],
     },
     "params": [
         {
@@ -296,15 +264,6 @@ def _render_pieces(state_tuple, max_x: int, max_y: int) -> List[List[int]]:
         for x, y in cells:
             pieces[y - 1][x - 1] = bid
     return pieces
-
-
-def _preset_board(terrain: str, blocks: str, chains: List[Any]) -> Tuple[List[List[str]], List[List[int]]]:
-    sg, _, pl, tz, bi, _, init_st, mx, my = _parse_level(terrain, blocks, chains)
-    return _render_board(init_st, bi, sg, tz, pl, mx, my), _render_pieces(init_st, mx, my)
-
-
-for _p in META["presets"].values():
-    _p["board"], _p["pieces"] = _preset_board(_p["terrain"], _p["blocks"], _p.get("chains", []))
 
 
 def _mask_to_cells(mask: int, stride: int) -> Set[Tuple[int, int]]:

@@ -37,7 +37,7 @@
   <!-- Solver Workspace View -->
   <div id="workspace-view" class="workspace-view hidden">
     <div class="workspace">
-      <!-- Top Tool Strip -->
+      <!-- Suite Header Bar -->
       <header class="top-bar">
         <div class="solver-header">
           <button id="btn-back-menu" class="btn btn-back" title="Back to Puzzle Menu">&larr; Menu</button>
@@ -45,73 +45,67 @@
           <h1 id="solver-title">Select a Puzzle</h1>
         </div>
         <div class="toolbar-controls">
-          <label class="ctrl-group">
-            <span>Preset</span>
-            <select id="preset-select"></select>
-          </label>
-          <button id="btn-clear" class="btn" title="Clear board/clues for manual setup">Clear</button>
-          <button id="btn-reset" class="btn">Reset</button>
-          <button id="btn-json" class="btn">JSON</button>
           <button id="btn-theme" class="btn">Theme: Chalk</button>
-          <button id="btn-panel-toggle" class="btn" title="Toggle Rules &amp; Setup Panel">Panel</button>
         </div>
       </header>
 
-      <!-- Workspace Body: Pure Stage + Docked Rules & Setup Panel -->
+      <!-- Workspace Body: Non-overlapping Left Floating Palette + Center Stage + Hover Right Rules Drawer -->
       <div class="workspace-body">
+        <aside id="tool-palette" class="tool-palette hidden" aria-label="Board Tools">
+          <div id="panel-tools" class="palette-tools"></div>
+        </aside>
+
         <main class="stage-wrap">
           <div id="mode-pill" class="mode-tag edit">EDIT</div>
           <div id="stage" class="stage"></div>
         </main>
 
-        <aside id="inspector-panel" class="inspector-panel" aria-label="Puzzle Rules and Setup">
-          <div class="inspector-header">
-            <span class="inspector-title">Rules &amp; Setup</span>
-            <button id="btn-panel-close" class="btn-icon-sm" title="Collapse panel">&times;</button>
-          </div>
-          <div class="inspector-scroll">
-            <section id="panel-rules-sec" class="inspector-section hidden">
-              <div class="inspector-sec-label">Rules &amp; Variants</div>
-              <div id="dynamic-params" class="panel-params"></div>
-            </section>
-            <section id="panel-tools-sec" class="inspector-section hidden">
-              <div class="inspector-sec-label">Board Tools</div>
-              <div id="panel-tools" class="panel-tools"></div>
-            </section>
-            <section id="panel-about-sec" class="inspector-section">
-              <div class="inspector-sec-label">About</div>
-              <p id="panel-desc" class="panel-desc"></p>
-            </section>
+        <aside id="rules-drawer" class="rules-drawer hidden" aria-label="Puzzle Rules">
+          <div class="rules-tab" aria-hidden="true">RULES</div>
+          <div class="rules-content">
+            <div class="rules-title">Rules &amp; Variants</div>
+            <div id="dynamic-params" class="panel-params"></div>
           </div>
         </aside>
       </div>
 
-      <!-- Transport & Timeline Bar -->
+      <!-- Slim Dual-Mode Bottom Bar -->
       <footer class="transport-bar">
-        <div class="transport-buttons">
-          <button id="btn-first" class="btn-icon" title="First Step">|&lt;</button>
-          <button id="btn-prev" class="btn-icon" title="Previous Step">&lt;</button>
-          <button id="btn-play" class="btn-icon" title="Play / Pause">Play</button>
-          <button id="btn-next" class="btn-icon" title="Next Step">&gt;</button>
-          <button id="btn-last" class="btn-icon" title="Last Step">&gt;|</button>
-        </div>
-
-        <div class="scrubber-wrap">
-          <div class="scrub-track-wrap">
-            <div id="scrub-track" class="scrub-track"></div>
-            <input id="scrub-slider" type="range" min="0" max="0" value="0" disabled />
+        <div id="edit-dock" class="edit-dock">
+          <div class="dock-utils">
+            <button id="btn-clear" class="btn" title="Clear board/clues">Clear</button>
+            <button id="btn-json" class="btn" title="Inspect or edit raw state JSON">JSON</button>
           </div>
-          <span id="step-counter" class="step-counter">0 / 0</span>
         </div>
 
-        <label class="speed-wrap" title="Playback Speed">
-          <span>Speed</span>
-          <input id="speed-slider" type="range" min="30" max="800" value="220" />
-        </label>
+        <div id="playback-dock" class="playback-dock hidden">
+          <div class="transport-buttons">
+            <button id="btn-first" class="btn-icon" title="First Step">|&lt;</button>
+            <button id="btn-prev" class="btn-icon" title="Previous Step">&lt;</button>
+            <button id="btn-play" class="btn-icon" title="Play / Pause">Play</button>
+            <button id="btn-next" class="btn-icon" title="Next Step">&gt;</button>
+            <button id="btn-last" class="btn-icon" title="Last Step">&gt;|</button>
+          </div>
+
+          <div class="scrubber-wrap">
+            <div class="scrub-track-wrap">
+              <div id="scrub-track" class="scrub-track"></div>
+              <input id="scrub-slider" type="range" min="0" max="0" value="0" disabled />
+            </div>
+            <span id="step-counter" class="step-counter">0 / 0</span>
+          </div>
+
+          <label class="speed-wrap" title="Playback Speed">
+            <span>Speed</span>
+            <input id="speed-slider" type="range" min="30" max="800" value="220" />
+          </label>
+
+          <button id="btn-exit-playback" class="btn" title="Return to board setup (Esc)">Edit</button>
+        </div>
 
         <div class="solve-actions">
-          <button id="btn-solve" class="btn btn-solve">Solve</button>
-          <button id="btn-abort" class="btn btn-danger hidden">Abort</button>
+          <button id="btn-solve" class="btn btn-solve" title="Solve (Ctrl+Enter)">Solve</button>
+          <button id="btn-abort" class="btn btn-danger hidden" title="Abort solve (Esc)">Abort</button>
           <button id="btn-logs" class="btn">Logs</button>
         </div>
       </footer>
