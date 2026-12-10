@@ -1,4 +1,5 @@
 import { animateStrokeDraw, animateStateBacktrack } from "/renderers/motion.js";
+import { createSizeDrawer } from "/renderers/size_drawer.js";
 import { beginDragPaint, continueDragPaint } from "/renderers/drag_paint.js";
 
 const SQRT3 = Math.sqrt(3);
@@ -192,29 +193,15 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     tWrap.appendChild(tSel);
     bar.appendChild(tWrap);
 
-    const makeNum = (labelText, curVal, onPick) => {
-      const wrap = document.createElement("label");
-      wrap.style.display = "inline-flex";
-      wrap.style.alignItems = "center";
-      wrap.style.gap = "5px";
-      wrap.style.fontSize = "12px";
-      wrap.style.color = "var(--text-muted)";
-      wrap.textContent = labelText;
-      const sel = document.createElement("select");
-      for (let d = 1; d <= 8; d++) {
-        const o = document.createElement("option");
-        o.value = String(d);
-        o.textContent = String(d);
-        if (d === curVal) o.selected = true;
-        sel.appendChild(o);
-      }
-      sel.addEventListener("change", () => onPick(Number(sel.value)));
-      wrap.appendChild(sel);
-      return wrap;
-    };
-
-    bar.appendChild(makeNum("Rows", rows, (nr) => onEdit(buildTilingJS(tiling, nr, cols))));
-    bar.appendChild(makeNum("Cols", cols, (nc) => onEdit(buildTilingJS(tiling, rows, nc))));
+    bar.appendChild(
+      createSizeDrawer({
+        rows,
+        cols,
+        minDim: 1,
+        maxDim: 8,
+        onApply: (nr, nc) => onEdit(buildTilingJS(tiling, nr, nc)),
+      })
+    );
 
     toolsHost.appendChild(bar);
   }

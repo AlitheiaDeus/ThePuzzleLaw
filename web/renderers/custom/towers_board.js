@@ -1,4 +1,5 @@
 import { animateStatePlace, animateStateBacktrack, animateStatePulse } from "/renderers/motion.js";
+import { createSizeDrawer } from "/renderers/size_drawer.js";
 
 let focusedTarget = null;
 
@@ -33,28 +34,19 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     const bar = document.createElement("div");
     bar.className = "grid-toolbar";
 
-    const sizeWrap = document.createElement("label");
-    sizeWrap.style.display = "inline-flex";
-    sizeWrap.style.alignItems = "center";
-    sizeWrap.style.gap = "6px";
-    sizeWrap.style.fontSize = "12px";
-    sizeWrap.style.color = "var(--text-muted)";
-    sizeWrap.textContent = "Size (N×N)";
-
-    const sel = document.createElement("select");
-    for (let d = 4; d <= 7; d++) {
-      const opt = document.createElement("option");
-      opt.value = String(d);
-      opt.textContent = `${d}×${d}`;
-      if (d === n) opt.selected = true;
-      sel.appendChild(opt);
-    }
-    sel.addEventListener("change", () => {
-      focusedTarget = null;
-      onEdit(makeEmptyState(Number(sel.value)));
-    });
-    sizeWrap.appendChild(sel);
-    bar.appendChild(sizeWrap);
+    bar.appendChild(
+      createSizeDrawer({
+        rows: n,
+        cols: n,
+        minDim: 4,
+        maxDim: 7,
+        isSquare: true,
+        onApply: (d) => {
+          focusedTarget = null;
+          onEdit(makeEmptyState(d));
+        },
+      })
+    );
 
     const btnClearNums = document.createElement("button");
     btnClearNums.type = "button";

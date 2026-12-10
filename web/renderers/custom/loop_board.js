@@ -1,4 +1,5 @@
 import { zoneTint } from "/renderers/palette.js";
+import { createSizeDrawer } from "/renderers/size_drawer.js";
 import { animateStrokeDraw, animateStateBacktrack } from "/renderers/motion.js";
 import { beginDragPaint, continueDragPaint } from "/renderers/drag_paint.js";
 
@@ -40,27 +41,6 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     const bar = document.createElement("div");
     bar.className = "grid-toolbar";
 
-    const makeNum = (labelText, curVal, onPick) => {
-      const wrap = document.createElement("label");
-      wrap.style.display = "inline-flex";
-      wrap.style.alignItems = "center";
-      wrap.style.gap = "5px";
-      wrap.style.fontSize = "12px";
-      wrap.style.color = "var(--text-muted)";
-      wrap.textContent = labelText;
-      const sel = document.createElement("select");
-      for (let d = 2; d <= 9; d++) {
-        const o = document.createElement("option");
-        o.value = String(d);
-        o.textContent = String(d);
-        if (d === curVal) o.selected = true;
-        sel.appendChild(o);
-      }
-      sel.addEventListener("change", () => onPick(Number(sel.value)));
-      wrap.appendChild(sel);
-      return wrap;
-    };
-
     const applyResize = (nr, nc, newK = null) => {
       const next = JSON.parse(JSON.stringify(renderState));
       next.rows = nr;
@@ -80,8 +60,15 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       onEdit(next);
     };
 
-    bar.appendChild(makeNum("Rows", rows, (nr) => applyResize(nr, cols)));
-    bar.appendChild(makeNum("Columns", cols, (nc) => applyResize(rows, nc)));
+    bar.appendChild(
+      createSizeDrawer({
+        rows,
+        cols,
+        minDim: 2,
+        maxDim: 9,
+        onApply: (nr, nc) => applyResize(nr, nc),
+      })
+    );
 
     if (hasRegionSize) {
       const kWrap = document.createElement("label");

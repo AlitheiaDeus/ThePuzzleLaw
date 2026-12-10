@@ -1,4 +1,5 @@
 import { resolveColor, zoneTint } from "/renderers/palette.js";
+import { createSizeDrawer } from "/renderers/size_drawer.js";
 import { beginDragPaint, continueDragPaint } from "/renderers/drag_paint.js";
 import {
   animateSlide,
@@ -227,78 +228,8 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
         return minD + Math.round((clamped - minD) / step) * step;
       };
 
-      const makeDimInput = (labelText, curVal, onPick) => {
-        const wrap = document.createElement("label");
-        wrap.style.position = "relative";
-        wrap.style.display = "inline-flex";
-        wrap.style.alignItems = "center";
-        wrap.style.gap = "5px";
-        wrap.style.fontSize = "12px";
-        wrap.style.color = "var(--text-muted)";
-        wrap.textContent = labelText;
-
-        const inp = document.createElement("input");
-        inp.type = "text";
-        inp.inputMode = "numeric";
-        inp.maxLength = String(maxD).length + 1;
-        inp.value = String(curVal);
-        inp.style.width = "36px";
-        inp.style.textAlign = "center";
-
-        const pad = document.createElement("div");
-        pad.style.position = "absolute";
-        pad.style.top = "100%";
-        pad.style.bottom = "auto";
-        pad.style.left = "0";
-        pad.style.marginTop = "4px";
-        pad.style.display = "none";
-        pad.style.gridTemplateColumns = "repeat(4, 30px)";
-        pad.style.gap = "3px";
-        pad.style.padding = "5px";
-        pad.style.background = "var(--bg-panel)";
-        pad.style.border = "1px solid var(--border)";
-        pad.style.borderRadius = "4px";
-        pad.style.zIndex = "30";
-        pad.style.boxShadow = "0 4px 12px rgba(0, 0, 0, 0.35)";
-
-        for (let d = minD; d <= Math.min(12, maxD); d += step) {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "btn" + (d === curVal ? " btn-solve" : "");
-          btn.style.padding = "3px 0";
-          btn.style.fontSize = "12px";
-          btn.textContent = String(d);
-          btn.addEventListener("mousedown", (e) => {
-            e.preventDefault();
-            inp.value = String(d);
-            pad.style.display = "none";
-            onPick();
-          });
-          pad.appendChild(btn);
-        }
-
-        inp.addEventListener("focus", () => { pad.style.display = "grid"; });
-        inp.addEventListener("click", () => { inp.select(); pad.style.display = "grid"; });
-        inp.addEventListener("blur", () => { pad.style.display = "none"; });
-
-        wrap.appendChild(inp);
-        wrap.appendChild(pad);
-        return { wrap, inp };
-      };
-
-      let rowsCtrl;
-      let colsCtrl;
-      const applyDims = () => {
-        const rawR = parseInt(rowsCtrl.inp.value, 10);
-        const rawC = isSquare ? rawR : parseInt(colsCtrl.inp.value, 10);
-        if (!Number.isInteger(rawR) || !Number.isInteger(rawC)) return;
-        const cr = snapDim(rawR);
-        const cc = isSquare ? cr : snapDim(rawC);
-        if (cr === rows && cc === cols) {
-          rowsCtrl.inp.value = String(cr);
-          if (colsCtrl) colsCtrl.inp.value = String(cc);
-          return;
-        }
+      const applyDims = (cr, cc) => {
+        if (cr === rows && cc === cols) return;
         const next = JSON.parse(JSON.stringify(renderState));
         if (mode === "permutation") {
           permSelected = null;
@@ -335,25 +266,17 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
         onEdit(next);
       };
 
-      if (isSquare) {
-        rowsCtrl = makeDimInput("Size (N×N)", rows, applyDims);
-        rowsCtrl.inp.addEventListener("change", applyDims);
-        rowsCtrl.inp.addEventListener("keydown", (e) => {
-          if (e.key === "Enter") { applyDims(); rowsCtrl.inp.blur(); }
-        });
-        dimBar.appendChild(rowsCtrl.wrap);
-      } else {
-        rowsCtrl = makeDimInput("Rows", rows, applyDims);
-        colsCtrl = makeDimInput("Columns", cols, applyDims);
-        for (const inp of [rowsCtrl.inp, colsCtrl.inp]) {
-          inp.addEventListener("change", applyDims);
-          inp.addEventListener("keydown", (e) => {
-            if (e.key === "Enter") { applyDims(); inp.blur(); }
-          });
-        }
-        dimBar.appendChild(rowsCtrl.wrap);
-        dimBar.appendChild(colsCtrl.wrap);
-      }
+      dimBar.appendChild(
+        createSizeDrawer({
+          rows,
+          cols,
+          minDim: minD,
+          maxDim: maxD,
+          step,
+          isSquare,
+          onApply: applyDims,
+        })
+      );
       toolsHost.appendChild(dimBar);
     } else if (Array.isArray(gm.size_layouts)) {
       toolsHost.appendChild(dimBar);

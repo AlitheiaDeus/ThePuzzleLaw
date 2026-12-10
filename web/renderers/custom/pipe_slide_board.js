@@ -1,5 +1,6 @@
 // Custom interactive renderer & editor for Sliding Pipe (TKT-07)
 import { animateSlide, drawMoveArrow } from "/renderers/motion.js";
+import { createSizeDrawer } from "/renderers/size_drawer.js";
 import {
   N, E, S, W,
   rotateMaskCW,
@@ -72,19 +73,16 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     bar.style.justifyContent = "center";
     bar.style.alignItems = "center";
 
-    const sizeSel = document.createElement("select");
-    for (let d = 3; d <= 7; d++) {
-      const opt = document.createElement("option");
-      opt.value = String(d);
-      opt.textContent = `${d}×${d}`;
-      if (d === rows && d === cols) opt.selected = true;
-      sizeSel.appendChild(opt);
-    }
-    sizeSel.addEventListener("change", () => {
-      const d = Number(sizeSel.value);
-      onEdit(makeEmptySlide(d, d, renderState));
-    });
-    bar.appendChild(sizeSel);
+    bar.appendChild(
+      createSizeDrawer({
+        rows,
+        cols,
+        minDim: 3,
+        maxDim: 7,
+        isSquare: true,
+        onApply: (d) => onEdit(makeEmptySlide(d, d, renderState)),
+      })
+    );
 
     const btnText = document.createElement("button");
     btnText.type = "button";

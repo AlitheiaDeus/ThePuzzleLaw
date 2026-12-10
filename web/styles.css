@@ -2379,3 +2379,95 @@ select option {
   transform: translateX(15px);
   background: var(--accent-primary);
 }
+
+/* Grid Size Selector Drawer */
+.size-drawer-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.size-drawer-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 4px 10px;
+}
+
+.size-drawer-popover {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: 6px;
+  padding: 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  z-index: 40;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 190px;
+}
+
+.size-drawer-popover.open {
+  display: flex;
+}
+
+.size-drawer-grid {
+  display: grid;
+  gap: 3px;
+}
+
+.size-drawer-cell {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--surface-bg);
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.08s ease, border-color 0.08s ease;
+}
+
+.size-drawer-cell.active {
+  background: color-mix(in srgb, var(--accent-primary) 28%, var(--surface-bg));
+  border-color: var(--accent-primary);
+}
+
+.size-drawer-cell.disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.size-drawer-readout {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.size-drawer-custom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.size-drawer-custom input {
+  width: 44px;
+  text-align: center;
+  padding: 3px 4px;
+  font-size: 12px;
+}
+
+.size-drawer-custom .btn {
+  padding: 3px 8px;
+  font-size: 12px;
+  margin-left: auto;
+}

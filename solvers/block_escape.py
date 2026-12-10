@@ -96,6 +96,19 @@ def _get_components(cells: Set[Tuple[int, int]]) -> List[Set[Tuple[int, int]]]:
     return components
 
 
+def _normalize_shape(cells: Set[Tuple[int, int]]) -> Set[Tuple[int, int]]:
+    if not cells:
+        return set()
+    min_x = min(x for x, _ in cells)
+    min_y = min(y for _, y in cells)
+    return {(x - min_x, y - min_y) for x, y in cells}
+
+
+def _add_portal_pair(portal_pairs: List[Tuple[Set[Tuple[int, int]], Set[Tuple[int, int]]]], c1: Set[Tuple[int, int]], c2: Set[Tuple[int, int]]) -> None:
+    if _normalize_shape(c1) == _normalize_shape(c2):
+        portal_pairs.append((c1, c2))
+
+
 def _parse_level(
     terrain_str: str,
     blocks_str: str,
@@ -134,7 +147,7 @@ def _parse_level(
                 c1 = _get_components(raw_portals[t1])
                 c2 = _get_components(raw_portals[t2])
                 if len(c1) == 1 and len(c2) == 1:
-                    portal_pairs.append((c1[0], c2[0]))
+                    _add_portal_pair(portal_pairs, c1[0], c2[0])
                     explicit_linked_tokens.add(t1)
                     explicit_linked_tokens.add(t2)
 
@@ -156,17 +169,17 @@ def _parse_level(
             comps_a = _get_components(sides["A"])
             comps_b = _get_components(sides["B"])
             if len(comps_a) == 1 and len(comps_b) == 1:
-                portal_pairs.append((comps_a[0], comps_b[0]))
+                _add_portal_pair(portal_pairs, comps_a[0], comps_b[0])
         else:
             for coords in sides.values():
                 comps = _get_components(coords)
                 if len(comps) == 2:
-                    portal_pairs.append((comps[0], comps[1]))
+                    _add_portal_pair(portal_pairs, comps[0], comps[1])
 
     for coords in legacy_portals.values():
         comps = _get_components(coords)
         if len(comps) == 2:
-            portal_pairs.append((comps[0], comps[1]))
+            _add_portal_pair(portal_pairs, comps[0], comps[1])
 
     raw_blocks: Dict[Tuple[str, bool], Set[Tuple[int, int]]] = {}
     for y, line in enumerate(blocks_lines, 1):

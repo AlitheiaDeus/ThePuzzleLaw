@@ -1,4 +1,5 @@
 import { renderGrid } from "/renderers/grid.js";
+import { createSizeDrawer } from "/renderers/size_drawer.js";
 import { beginDragPaint, continueDragPaint } from "/renderers/drag_paint.js";
 import { resolveColor } from "/renderers/palette.js";
 import { animatePop, animateSlide, animateStrokeDraw, createTopDownTurtleSvg } from "/renderers/motion.js";
@@ -93,35 +94,17 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     bar.className = "grid-toolbar";
     bar.style.cssText = "display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px;";
 
-    const makeDimSelect = (labelText, curVal, onPick) => {
-      const wrap = document.createElement("label");
-      wrap.style.cssText = "display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--text-muted);";
-      wrap.textContent = labelText;
-      const sel = document.createElement("select");
-      for (let d = 2; d <= 12; d++) {
-        const o = document.createElement("option");
-        o.value = String(d);
-        o.textContent = String(d);
-        if (d === curVal) o.selected = true;
-        sel.appendChild(o);
-      }
-      sel.addEventListener("change", () => onPick(Number(sel.value)));
-      wrap.appendChild(sel);
-      return wrap;
-    };
-
     bar.appendChild(
-      makeDimSelect("Rows", rows, (nr) => {
-        const next = { ...renderState, board: resizeBoard(nr, cols) };
-        delete next.hex_walls;
-        onEdit(next);
-      })
-    );
-    bar.appendChild(
-      makeDimSelect("Cols", cols, (nc) => {
-        const next = { ...renderState, board: resizeBoard(rows, nc) };
-        delete next.hex_walls;
-        onEdit(next);
+      createSizeDrawer({
+        rows,
+        cols,
+        minDim: 2,
+        maxDim: 12,
+        onApply: (nr, nc) => {
+          const next = { ...renderState, board: resizeBoard(nr, nc) };
+          delete next.hex_walls;
+          onEdit(next);
+        },
       })
     );
 

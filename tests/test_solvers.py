@@ -697,6 +697,21 @@ def test_block_escape_zero_indexed_undirected_portals_and_links():
     assert res_link["ok"] is True
     assert res_link["steps"][-1]["type"] == "solution"
 
+    # Mismatched portal pad shapes (1x1 vs 2x1) must not morph/teleport the block
+    mismatched_portal = {
+        "terrain": (
+            "o P0 x P0 P0\n"
+            "o o  x T  T"
+        ),
+        "blocks": (
+            "t o o o o\n"
+            "o o o o o"
+        ),
+        "chains": [],
+    }
+    res_mismatch = run_solver_sync(entry, mismatched_portal, {"search_mode": "bfs"})
+    assert res_mismatch["steps"][-1]["type"] == "failed"
+
 
 def test_state_density_warning_thresholds():
     from app.runner import evaluate_state_density

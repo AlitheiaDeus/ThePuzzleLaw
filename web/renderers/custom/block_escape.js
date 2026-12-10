@@ -1,6 +1,7 @@
 // Custom merged-block renderer & quick-setup editor for Block Escape
 import { resolveColor, colorTint } from "/renderers/palette.js";
 import { animateSlide, animatePop, drawMoveArrow } from "/renderers/motion.js";
+import { createSizeDrawer } from "/renderers/size_drawer.js";
 
 const BRUSHES = [
   { token: "x", label: "Wall (#)", kind: "terrain", color: resolveColor("wall") },
@@ -11,8 +12,8 @@ const BRUSHES = [
   { token: "b", label: "Vert ↕ (Blue)", kind: "block", color: resolveColor("blue") },
   { token: "__oneway__", label: "1-Way (Purple)", kind: "block", color: resolveColor("purple") },
   { token: "__portal__", label: "Portal", kind: "terrain", color: resolveColor("purple") },
-  { token: "__portal_link__", label: "Portal Link ↔", kind: "tool", color: resolveColor("pink") },
   { token: "__ice__", label: "Ice Toggle ❄️", kind: "tool", color: resolveColor("cyan") },
+  { token: "__merge__", label: "Merge Blocks", kind: "tool", color: resolveColor("teal") },
   { token: "__chain_same__", label: "Chain Same 🔗", kind: "tool", color: resolveColor("cyan") },
   { token: "__chain_invert__", label: "Chain Opp ⇄", kind: "tool", color: resolveColor("orange") },
 ];
@@ -90,38 +91,44 @@ const DIR_GLYPH = {
 let activeBrush = "g";
 let targetDirToken = "t";
 let oneWayDirToken = "n";
-let portalPairNum = 0;
+let portalPairNum = 1;
+let autoStampPartner = false;
 let autoNewPiece = true;
 let iceModifier = false;
 let lastPieceToken = "g1";
 let showTextDrawer = false;
 let chainSourceToken = null;
-let portalLinkSource = null; // { token: string, cells: [r, c][] }
-let lastRenderedTerrainMat = null;
+let mergeSource = null; // { token: string, cells: [r, c][] }
+let mergeErrorMsg = "";
 let pendingPortalAutoAdvance = false;
+let lastRenderedTerrainMat = null;
+let lastRenderedPortalLinks = [];
 let lastRenderCtx = null;
 
 // Drag-painting state (persists across re-renders triggered by onEdit)
 let dragActive = false;
 let dragErase = false;
+let dragShift = false;
 let dragToken = null;
 let dragVisited = new Set();
 
-function countPortalComponents(tMat, tok) {
-  if (!tMat || !tok) return 0;
+function getPortalComponents(tMat, tok) {
+  const components = [];
+  if (!tMat || !tok) return components;
   const rows = tMat.length;
   const cols = tMat[0]?.length || 0;
   const seen = new Set();
-  let comps = 0;
+
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const k = `${r},${c}`;
       if (tMat[r][c] !== tok || seen.has(k)) continue;
-      comps++;
+      const comp = [];
       seen.add(k);
       const q = [[r, c]];
       while (q.length > 0) {
         const [cr, cc] = q.shift();
+        comp.push([cr, cc]);
         for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
           const nr = cr + dr;
           const nc = cc + dc;
@@ -132,22 +139,146 @@ function countPortalComponents(tMat, tok) {
           }
         }
       }
+      components.push(comp);
     }
   }
-  return comps;
+  return components;
 }
 
-function nextAvailablePortalNum(tMat, startFrom = 0) {
+function countPortalComponents(tMat, tok) {
+  return getPortalComponents(tMat, tok).length;
+}
+
+function samePortalShape(cellsA, cellsB) {
+  if (!cellsA || !cellsB || cellsA.length !== cellsB.length || cellsA.length === 0) return false;
+  const norm = (cells) => {
+    const minR = Math.min(...cells.map(([r]) => r));
+    const minC = Math.min(...cells.map(([, c]) => c));
+    return cells.map(([r, c]) => `${r - minR},${c - minC}`).sort().join("|");
+  };
+  return norm(cellsA) === norm(cellsB);
+}
+
+function getLinkedPortalSet(portalLinks) {
+  const s = new Set();
+  for (const pair of portalLinks || []) {
+    if (Array.isArray(pair)) {
+      for (const tok of pair) s.add(String(tok));
+    }
+  }
+  return s;
+}
+
+function partnerPortalToken(tok) {
+  const s = String(tok || "");
+  const mab = s.match(/^([AB])(\d+)$/);
+  if (mab) return `${mab[1] === "A" ? "B" : "A"}${mab[2]}`;
+  if (s === "A") return "B";
+  if (s === "B") return "A";
+  if (s === "C") return "D";
+  if (s === "D") return "C";
+  return null;
+}
+
+function getPairPads(tMat, num) {
+  return {
+    aPads: getPortalComponents(tMat, `A${num}`),
+    bPads: getPortalComponents(tMat, `B${num}`),
+  };
+}
+
+function isPortalPairComplete(tMat, num) {
+  const { aPads, bPads } = getPairPads(tMat, num);
+  return aPads.length === 1 && bPads.length === 1 && samePortalShape(aPads[0], bPads[0]);
+}
+
+function isPortalPairBroken(tMat, num) {
+  const { aPads, bPads } = getPairPads(tMat, num);
+  if (aPads.length > 1 || bPads.length > 1) return true;
+  if (aPads.length === 1 && bPads.length === 1 && !samePortalShape(aPads[0], bPads[0])) return true;
+  return false;
+}
+
+function nextUnusedPortalPairNum(tMat, portalLinks = [], startFrom = 1) {
+  const linked = getLinkedPortalSet(portalLinks);
   for (let n = startFrom; n <= 20; n++) {
-    if (countPortalComponents(tMat, `P${n}`) < 2) return n;
+    const aTok = `A${n}`;
+    const bTok = `B${n}`;
+    if (
+      countPortalComponents(tMat, aTok) === 0 &&
+      countPortalComponents(tMat, bTok) === 0 &&
+      !linked.has(aTok) &&
+      !linked.has(bTok)
+    ) {
+      return n;
+    }
   }
-  for (let n = 0; n < startFrom; n++) {
-    if (countPortalComponents(tMat, `P${n}`) < 2) return n;
+  for (let n = 1; n < startFrom; n++) {
+    const aTok = `A${n}`;
+    const bTok = `B${n}`;
+    if (
+      countPortalComponents(tMat, aTok) === 0 &&
+      countPortalComponents(tMat, bTok) === 0 &&
+      !linked.has(aTok) &&
+      !linked.has(bTok)
+    ) {
+      return n;
+    }
   }
-  return Math.min(20, startFrom);
+  return Math.min(20, Math.max(1, startFrom));
 }
 
-function cellsAreAdjacent(cellsA, cellsB) {
+function collectBoardPortalEntries(tMat, portalLinks = []) {
+  const abNums = new Set();
+  const legacyToks = new Set();
+  for (const row of tMat || []) {
+    for (const tok of row || []) {
+      if (!isPortalToken(tok)) continue;
+      const mab = String(tok).match(/^[AB](\d+)$/);
+      if (mab) {
+        abNums.add(parseInt(mab[1], 10));
+      } else {
+        legacyToks.add(tok);
+      }
+    }
+  }
+  const entries = [];
+  for (const num of [...abNums].sort((a, b) => a - b)) {
+    entries.push({ kind: "ab", num, label: `P${num}` });
+  }
+  const linkedSet = getLinkedPortalSet(portalLinks);
+  for (const tok of [...legacyToks].sort()) {
+    entries.push({ kind: "legacy", tok, label: tok, isLinked: linkedSet.has(tok) });
+  }
+  return entries;
+}
+
+function computeExactStampCells(templateCells, anchorR, anchorC, rows, cols, forbiddenSet) {
+  if (!templateCells || templateCells.length === 0) return { cells: [], valid: false };
+  let minR = Infinity;
+  let minC = Infinity;
+  for (const [r, c] of templateCells) {
+    if (r < minR) minR = r;
+    if (c < minC) minC = c;
+  }
+  const cells = [];
+  let valid = true;
+  for (const [tr, tc] of templateCells) {
+    const sr = anchorR + (tr - minR);
+    const sc = anchorC + (tc - minC);
+    if (sr < 0 || sr >= rows || sc < 0 || sc >= cols) {
+      valid = false;
+    } else {
+      cells.push([sr, sc]);
+      if (forbiddenSet && forbiddenSet.has(`${sr},${sc}`)) {
+        valid = false;
+      }
+    }
+  }
+  return { cells, valid };
+}
+
+function cellsTouchOrthogonally(cellsA, cellsB) {
   const setB = new Set(cellsB.map(([r, c]) => `${r},${c}`));
   for (const [r, c] of cellsA) {
     if (
@@ -168,6 +299,7 @@ function parseTokenMatrix(str, rows, cols) {
     .split(/\r?\n/)
     .filter((l) => l.trim());
   const mat = [];
+
   for (let r = 0; r < rows; r++) {
     const tokens = lines[r] ? lines[r].trim().split(/\s+/) : [];
     const row = [];
@@ -205,6 +337,58 @@ function getDimensions(renderState) {
   const rows = Math.max(3, tLines.length || 6);
   const cols = Math.max(3, tLines[0] ? tLines[0].trim().split(/\s+/).length : 6);
   return [rows, cols];
+}
+
+function relabelSplitBlocks(nb) {
+  const rows = nb.length;
+  const cols = nb[0]?.length || 0;
+  const byTok = new Map();
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const tok = nb[r][c];
+      if (!tok || tok === "o") continue;
+      const clean = tok.replace("'", "").toLowerCase();
+      if (clean[0] === "t") continue;
+      if (!byTok.has(tok)) byTok.set(tok, []);
+      byTok.get(tok).push([r, c]);
+    }
+  }
+  for (const [tok, cells] of byTok.entries()) {
+    const cellSet = new Set(cells.map(([r, c]) => `${r},${c}`));
+    const seen = new Set();
+    const comps = [];
+    for (const [sr, sc] of cells) {
+      const k = `${sr},${sc}`;
+      if (seen.has(k)) continue;
+      const comp = [];
+      const q = [[sr, sc]];
+      seen.add(k);
+      while (q.length > 0) {
+        const [cr, cc] = q.shift();
+        comp.push([cr, cc]);
+        for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+          const nr = cr + dr;
+          const nc = cc + dc;
+          const nk = `${nr},${nc}`;
+          if (cellSet.has(nk) && !seen.has(nk)) {
+            seen.add(nk);
+            q.push([nr, nc]);
+          }
+        }
+      }
+      comps.push(comp);
+    }
+    if (comps.length > 1) {
+      const isIce = tok.includes("'");
+      const baseChar = tok.replace("'", "").toLowerCase()[0];
+      for (let i = 1; i < comps.length; i++) {
+        const newTok = nextFreeToken(nb, baseChar, isIce);
+        for (const [cr, cc] of comps[i]) {
+          nb[cr][cc] = newTok;
+        }
+      }
+    }
+  }
 }
 
 function nextFreeToken(bMat, baseChar, withIce) {
@@ -278,6 +462,7 @@ function addIceDogEar(el, corner) {
 function computeAnchorCells(rows, cols, getKey) {
   const visited = new Set();
   const anchors = new Set();
+
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const startKey = `${r},${c}`;
@@ -345,6 +530,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
   const chains = Array.isArray(renderState.chains) ? renderState.chains : [];
   const portalLinks = Array.isArray(renderState.portal_links) ? renderState.portal_links : [];
   lastRenderedTerrainMat = tMat;
+  lastRenderedPortalLinks = portalLinks;
   lastRenderCtx = { stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools };
 
   const canEdit = editable && typeof onEdit === "function";
@@ -380,12 +566,31 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
           nt[r][c] = tok;
           if (tok === "x") nb[r][c] = "o";
         } else {
-          nb[r][c] = tok;
+          const prevTok = nb[r][c];
+          const prevClean = prevTok && prevTok !== "o" ? prevTok.replace("'", "").toLowerCase() : "";
+          const newClean = tok.replace("'", "").toLowerCase();
+          if (
+            dragShift &&
+            dragVisited.size > 1 &&
+            prevClean &&
+            prevClean !== newClean &&
+            prevClean[0] === newClean[0] &&
+            newClean[0] !== "t"
+          ) {
+            for (const [mr, mc] of getConnectedCells(nb, r, c)) {
+              nb[mr][mc] = tok;
+            }
+          } else {
+            nb[r][c] = tok;
+          }
           if (nt[r][c] === "x") nt[r][c] = "o";
         }
       }
     }
 
+    if (autoNewPiece) {
+      relabelSplitBlocks(nb);
+    }
     next.terrain = serializeTokenMatrix(nt);
     next.blocks = serializeTokenMatrix(nb);
     next.board = rebuildBoard(nt, nb);
@@ -393,60 +598,76 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     onEdit(next);
   };
 
-  const handlePortalLinkClick = (r, c) => {
-    const curTok = tMat[r]?.[c];
-    if (!isPortalToken(curTok)) {
-      portalLinkSource = null;
-      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
-      return;
-    }
-    const padCells = getConnectedCells(tMat, r, c);
-    if (!portalLinkSource) {
-      portalLinkSource = { token: curTok, cells: padCells };
-      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
-      return;
-    }
-    const samePad =
-      portalLinkSource.cells.length === padCells.length &&
-      portalLinkSource.cells.some(([sr, sc]) => sr === r && sc === c);
-    if (samePad) {
-      portalLinkSource = null;
-      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
-      return;
-    }
-
+  const applyPortalStampCells = (cells, tok) => {
     const next = JSON.parse(JSON.stringify(renderState));
     const nt = parseTokenMatrix(next.terrain, rows, cols);
     const nb = parseTokenMatrix(next.blocks, rows, cols);
-    const nextLinks = Array.isArray(next.portal_links) ? next.portal_links.slice() : [];
-
-    if (!cellsAreAdjacent(portalLinkSource.cells, padCells)) {
-      // Relabel target pad to match source portal token (undirected pair with same number)
-      for (const [pr, pc] of padCells) {
-        nt[pr][pc] = portalLinkSource.token;
+    for (const [cr, cc] of cells) {
+      if (cr >= 0 && cr < rows && cc >= 0 && cc < cols) {
+        nt[cr][cc] = tok;
       }
-      // Remove any stale explicit link for these tokens
-      next.portal_links = nextLinks.filter(
-        (pair) => !(Array.isArray(pair) && (pair.includes(portalLinkSource.token) || pair.includes(curTok)))
-      );
-      if (next.portal_links.length === 0) delete next.portal_links;
-      next.terrain = serializeTokenMatrix(nt);
-      next.board = rebuildBoard(nt, nb);
-      delete next.pieces;
-    } else {
-      // Adjacent pads: bind via undirected portal_links pair so they don't merge
-      const pairKey = [portalLinkSource.token, curTok].sort().join("|");
-      const existingIdx = nextLinks.findIndex(
-        (pair) => Array.isArray(pair) && pair.length === 2 && [pair[0], pair[1]].sort().join("|") === pairKey
-      );
-      if (existingIdx >= 0) {
-        nextLinks.splice(existingIdx, 1);
-      } else {
-        nextLinks.push([portalLinkSource.token, curTok]);
-      }
-      next.portal_links = nextLinks;
     }
-    portalLinkSource = null;
+    next.terrain = serializeTokenMatrix(nt);
+    next.blocks = serializeTokenMatrix(nb);
+    next.board = rebuildBoard(nt, nb);
+    delete next.pieces;
+    onEdit(next);
+  };
+
+  const handleMergeClick = (r, c) => {
+    const curTok = bMat[r]?.[c];
+    if (!curTok || curTok === "o") {
+      mergeSource = null;
+      mergeErrorMsg = "";
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
+      return;
+    }
+    const cleanTok = curTok.replace("'", "").toLowerCase();
+    if (cleanTok[0] === "t") {
+      mergeErrorMsg = "Target blocks cannot be merged with other pieces.";
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
+      return;
+    }
+    const cells = getConnectedCells(bMat, r, c);
+    if (!mergeSource) {
+      mergeSource = { token: curTok, cells };
+      mergeErrorMsg = "";
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
+      return;
+    }
+    const sameComp =
+      mergeSource.cells.length === cells.length &&
+      mergeSource.cells.some(([sr, sc]) => sr === r && sc === c);
+    if (sameComp) {
+      mergeSource = null;
+      mergeErrorMsg = "";
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
+      return;
+    }
+    const srcClean = mergeSource.token.replace("'", "").toLowerCase();
+    if (srcClean[0] !== cleanTok[0]) {
+      mergeErrorMsg = `Cannot merge ${srcClean.toUpperCase()} and ${cleanTok.toUpperCase()} — blocks must be the same type.`;
+      mergeSource = null;
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
+      return;
+    }
+    if (!cellsTouchOrthogonally(mergeSource.cells, cells)) {
+      mergeErrorMsg = `${srcClean.toUpperCase()} and ${cleanTok.toUpperCase()} aren't touching — patch the gap first, or Shift+drag across the gap.`;
+      mergeSource = null;
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
+      return;
+    }
+    const next = JSON.parse(JSON.stringify(renderState));
+    const nt = parseTokenMatrix(next.terrain, rows, cols);
+    const nb = parseTokenMatrix(next.blocks, rows, cols);
+    for (const [cr, cc] of cells) {
+      nb[cr][cc] = mergeSource.token;
+    }
+    mergeSource = null;
+    mergeErrorMsg = "";
+    next.blocks = serializeTokenMatrix(nb);
+    next.board = rebuildBoard(nt, nb);
+    delete next.pieces;
     onEdit(next);
   };
 
@@ -512,16 +733,16 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
   if (canEdit && !window.__blockEscapePointerBound) {
     window.__blockEscapePointerBound = true;
     window.addEventListener("pointerup", () => {
-      const wasPortalStroke = pendingPortalAutoAdvance;
+      const shouldAdvance = pendingPortalAutoAdvance;
       pendingPortalAutoAdvance = false;
       dragActive = false;
       dragErase = false;
+      dragShift = false;
       dragToken = null;
       dragVisited.clear();
-      if (wasPortalStroke && lastRenderedTerrainMat) {
-        const curTok = `P${portalPairNum}`;
-        if (countPortalComponents(lastRenderedTerrainMat, curTok) >= 2) {
-          portalPairNum = nextAvailablePortalNum(lastRenderedTerrainMat, portalPairNum + 1);
+      if (shouldAdvance && lastRenderedTerrainMat) {
+        if (isPortalPairComplete(lastRenderedTerrainMat, portalPairNum)) {
+          portalPairNum = nextUnusedPortalPairNum(lastRenderedTerrainMat, lastRenderedPortalLinks, portalPairNum + 1);
           if (lastRenderCtx) {
             const c = lastRenderCtx;
             render(c.stage, c.solver, c.renderState, c.highlights, c.editable, c.onEdit, c.setSolveAllowed, c.transition, c.panelTools);
@@ -537,78 +758,8 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     topBar.className = "grid-toolbar";
     topBar.style.flexWrap = "wrap";
 
-    const makeDimInput = (labelText, curVal, onPick) => {
-      const wrap = document.createElement("label");
-      wrap.style.position = "relative";
-      wrap.style.display = "inline-flex";
-      wrap.style.alignItems = "center";
-      wrap.style.gap = "5px";
-      wrap.style.fontSize = "12px";
-      wrap.style.color = "var(--text-muted)";
-      wrap.textContent = labelText;
-
-      const inp = document.createElement("input");
-      inp.type = "text";
-      inp.inputMode = "numeric";
-      inp.maxLength = 2;
-      inp.value = String(curVal);
-      inp.style.width = "36px";
-      inp.style.textAlign = "center";
-
-      const pad = document.createElement("div");
-      pad.style.position = "absolute";
-      pad.style.top = "100%";
-      pad.style.bottom = "auto";
-      pad.style.left = "0";
-      pad.style.marginTop = "4px";
-      pad.style.display = "none";
-      pad.style.gridTemplateColumns = "repeat(4, 30px)";
-      pad.style.gap = "3px";
-      pad.style.padding = "5px";
-      pad.style.background = "var(--bg-panel)";
-      pad.style.border = "1px solid var(--border)";
-      pad.style.borderRadius = "4px";
-      pad.style.zIndex = "30";
-      pad.style.boxShadow = "0 4px 12px rgba(0, 0, 0, 0.35)";
-
-      for (let d = 3; d <= 15; d++) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn" + (d === curVal ? " btn-solve" : "");
-        btn.style.padding = "3px 0";
-        btn.style.fontSize = "12px";
-        btn.textContent = String(d);
-        btn.addEventListener("mousedown", (e) => {
-          e.preventDefault();
-          inp.value = String(d);
-          pad.style.display = "none";
-          onPick();
-        });
-        pad.appendChild(btn);
-      }
-
-      inp.addEventListener("focus", () => { pad.style.display = "grid"; });
-      inp.addEventListener("click", () => { inp.select(); pad.style.display = "grid"; });
-      inp.addEventListener("blur", () => { pad.style.display = "none"; });
-
-      wrap.appendChild(inp);
-      wrap.appendChild(pad);
-      return { wrap, inp };
-    };
-
-    let rowsCtrl;
-    let colsCtrl;
-    const applyDims = () => {
-      const rawR = parseInt(rowsCtrl.inp.value, 10);
-      const rawC = parseInt(colsCtrl.inp.value, 10);
-      if (!Number.isInteger(rawR) || !Number.isInteger(rawC)) return;
-      const nr = Math.max(3, Math.min(15, rawR));
-      const nc = Math.max(3, Math.min(15, rawC));
-      if (nr === rows && nc === cols) {
-        rowsCtrl.inp.value = String(nr);
-        colsCtrl.inp.value = String(nc);
-        return;
-      }
+    const applyDims = (nr, nc) => {
+      if (nr === rows && nc === cols) return;
       const nt = Array.from({ length: nr }, () => Array(nc).fill("o"));
       const nb = Array.from({ length: nr }, () => Array(nc).fill("o"));
       const next = JSON.parse(JSON.stringify(renderState));
@@ -618,25 +769,25 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       next.chains = [];
       delete next.portal_links;
       chainSourceToken = null;
-      portalLinkSource = null;
-      portalPairNum = 0;
+      mergeSource = null;
+      mergeErrorMsg = "";
+      portalPairNum = 1;
       delete next.pieces;
       onEdit(next);
     };
 
-    rowsCtrl = makeDimInput("Rows", rows, applyDims);
-    colsCtrl = makeDimInput("Cols", cols, applyDims);
-    for (const inp of [rowsCtrl.inp, colsCtrl.inp]) {
-      inp.addEventListener("change", applyDims);
-      inp.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") { applyDims(); inp.blur(); }
-      });
-    }
+    const sizeDrawer = createSizeDrawer({
+      rows,
+      cols,
+      minDim: 3,
+      maxDim: 15,
+      onApply: applyDims,
+    });
 
     const btnNewPiece = document.createElement("button");
     btnNewPiece.className = "btn" + (autoNewPiece ? " btn-solve" : "");
     btnNewPiece.textContent = autoNewPiece ? "Auto-New Piece: ON" : "Auto-New Piece: OFF";
-    btnNewPiece.title = "When ON, each drag stroke creates a separate block ID. Hold Shift to extend the last piece.";
+    btnNewPiece.title = "When ON, each drag stroke creates a separate block ID. Hold Shift to extend or drag-merge blocks of the same type.";
     btnNewPiece.addEventListener("click", () => {
       autoNewPiece = !autoNewPiece;
       render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
@@ -658,7 +809,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
     });
 
-    topBar.append(rowsCtrl.wrap, colsCtrl.wrap, btnNewPiece, btnIceMod, btnText);
+    topBar.append(sizeDrawer, btnNewPiece, btnIceMod, btnText);
     toolsHost.appendChild(topBar);
 
     // 2. Brush Bar
@@ -683,7 +834,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         dot.style.borderRadius = "2px";
         dot.style.background =
           item.token === "__portal__"
-            ? portalStyle(`P${portalPairNum}`)[1]
+            ? portalStyle(`A${portalPairNum}`)[1]
             : item.color;
         dot.style.display = "inline-block";
         btn.appendChild(dot);
@@ -698,7 +849,8 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       btn.addEventListener("click", () => {
         activeBrush = item.token;
         chainSourceToken = null;
-        portalLinkSource = null;
+        mergeSource = null;
+        mergeErrorMsg = "";
         render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       });
       brushBar.appendChild(btn);
@@ -706,44 +858,158 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     toolsHost.appendChild(brushBar);
 
     if (activeBrush === "__portal__") {
+      const pWrap = document.createElement("div");
+      pWrap.style.display = "flex";
+      pWrap.style.flexDirection = "column";
+      pWrap.style.gap = "4px";
+      pWrap.style.marginBottom = "4px";
+
       const pBar = document.createElement("div");
       pBar.className = "grid-toolbar";
-      const padCount = countPortalComponents(tMat, `P${portalPairNum}`);
-      const pLbl = document.createElement("span");
-      pLbl.textContent = `Portal #${portalPairNum} (P${portalPairNum} ↔ P${portalPairNum}${padCount === 1 ? " · place partner pad" : ""}):`;
-      pLbl.style.fontSize = "11px";
-      pLbl.style.color = "var(--text-muted)";
-      const btnPrev = document.createElement("button");
-      btnPrev.className = "btn";
-      btnPrev.textContent = "− #";
-      btnPrev.style.padding = "2px 7px";
-      btnPrev.style.fontSize = "11px";
-      btnPrev.addEventListener("click", () => {
-        portalPairNum = Math.max(0, portalPairNum - 1);
+      pBar.style.flexWrap = "wrap";
+      pBar.style.marginBottom = "0";
+
+      const entries = collectBoardPortalEntries(tMat, portalLinks);
+      if (!entries.some((e) => e.kind === "ab" && e.num === portalPairNum)) {
+        entries.push({ kind: "ab", num: portalPairNum, label: `P${portalPairNum}` });
+      }
+
+      for (const entry of entries) {
+        if (entry.kind === "ab") {
+          const { aPads, bPads } = getPairPads(tMat, entry.num);
+          const isComplete = isPortalPairComplete(tMat, entry.num);
+          const isBroken = isPortalPairBroken(tMat, entry.num);
+          const isPartial = !isComplete && !isBroken && (aPads.length === 1 || bPads.length === 1);
+          const isCurrent = entry.num === portalPairNum;
+          const [, pBorder] = portalStyle(`A${entry.num}`);
+
+          const pill = document.createElement("button");
+          pill.className = "btn" + (isCurrent ? " btn-solve" : "");
+          pill.style.padding = "2px 7px";
+          pill.style.fontSize = "11px";
+          pill.style.display = "inline-flex";
+          pill.style.alignItems = "center";
+          pill.style.gap = "4px";
+
+          const dot = document.createElement("span");
+          dot.style.width = "8px";
+          dot.style.height = "8px";
+          dot.style.borderRadius = "2px";
+          dot.style.background = pBorder;
+          dot.style.display = "inline-block";
+          pill.appendChild(dot);
+
+          const status = isBroken ? " ⚠" : isComplete ? " ✓" : isPartial ? " 1/2" : "";
+          pill.appendChild(document.createTextNode(`${entry.label}${status}`));
+          pill.title = isBroken
+            ? `P${entry.num} (A${entry.num} ↔ B${entry.num}) pads don't match or have >1 piece per side.`
+            : isComplete
+            ? `P${entry.num} (A${entry.num} ↔ B${entry.num}) is paired.`
+            : isPartial
+            ? `P${entry.num}: ${aPads.length ? "A" + entry.num : "B" + entry.num} placed — paint the partner pad.`
+            : `P${entry.num}: click/drag on the board to place A${entry.num} then B${entry.num}.`;
+          pill.addEventListener("click", () => {
+            portalPairNum = entry.num;
+            render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
+          });
+          pBar.appendChild(pill);
+        } else {
+          const padList = getPortalComponents(tMat, entry.tok);
+          const comps = padList.length;
+          const isShapeMismatch = comps === 2 && !samePortalShape(padList[0], padList[1]);
+          const isComplete = (comps === 2 && !isShapeMismatch) || (comps === 1 && entry.isLinked);
+          const isBroken = comps > 2 || (comps >= 2 && entry.isLinked) || isShapeMismatch;
+          const [, pBorder] = portalStyle(entry.tok);
+
+          const pill = document.createElement("button");
+          pill.className = "btn";
+          pill.style.padding = "2px 7px";
+          pill.style.fontSize = "11px";
+          pill.style.display = "inline-flex";
+          pill.style.alignItems = "center";
+          pill.style.gap = "4px";
+          pill.disabled = true;
+          pill.style.opacity = "0.8";
+
+          const dot = document.createElement("span");
+          dot.style.width = "8px";
+          dot.style.height = "8px";
+          dot.style.borderRadius = "2px";
+          dot.style.background = pBorder;
+          dot.style.display = "inline-block";
+          pill.appendChild(dot);
+
+          const status = isShapeMismatch ? " ⚠" : isBroken ? " !" : isComplete ? " ✓" : comps === 1 ? " 1/2" : "";
+          pill.appendChild(document.createTextNode(`${entry.label}${status}`));
+          pBar.appendChild(pill);
+        }
+      }
+
+      const btnNewPortal = document.createElement("button");
+      btnNewPortal.className = "btn";
+      btnNewPortal.textContent = "+ New Pair";
+      btnNewPortal.style.padding = "2px 7px";
+      btnNewPortal.style.fontSize = "11px";
+      btnNewPortal.title = "Select the next unused portal pair";
+      btnNewPortal.addEventListener("click", () => {
+        portalPairNum = nextUnusedPortalPairNum(tMat, portalLinks, 1);
         render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       });
-      const btnNext = document.createElement("button");
-      btnNext.className = "btn";
-      btnNext.textContent = "+ #";
-      btnNext.style.padding = "2px 7px";
-      btnNext.style.fontSize = "11px";
-      btnNext.addEventListener("click", () => {
-        portalPairNum = Math.min(20, portalPairNum + 1);
+      pBar.appendChild(btnNewPortal);
+
+      const btnStampMode = document.createElement("button");
+      btnStampMode.className = "btn" + (autoStampPartner ? " btn-solve" : "");
+      btnStampMode.textContent = autoStampPartner ? "Stamp 2nd Pad: ON" : "Stamp 2nd Pad: OFF";
+      btnStampMode.style.padding = "2px 7px";
+      btnStampMode.style.fontSize = "11px";
+      btnStampMode.title = "When ON, after painting Pad A you can stamp the exact matching Pad B in one click (no overlap/clipping).";
+      btnStampMode.addEventListener("click", () => {
+        autoStampPartner = !autoStampPartner;
         render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       });
-      pBar.append(pLbl, btnPrev, btnNext);
-      toolsHost.appendChild(pBar);
+      pBar.appendChild(btnStampMode);
+
+      const pHint = document.createElement("div");
+      pHint.style.fontSize = "11px";
+      pHint.style.color = "var(--text-muted)";
+      const { aPads, bPads } = getPairPads(tMat, portalPairNum);
+      if (isPortalPairBroken(tMat, portalPairNum)) {
+        pHint.style.color = "var(--accent-hot, #f59e0b)";
+        if (aPads.length === 1 && bPads.length === 1 && !samePortalShape(aPads[0], bPads[0])) {
+          pHint.textContent = `⚠ P${portalPairNum}: A${portalPairNum} (${aPads[0].length} cells) and B${portalPairNum} (${bPads[0].length} cells) must have the exact same shape, orientation, and size.`;
+        } else {
+          pHint.textContent = `⚠ P${portalPairNum}: each side (A${portalPairNum} and B${portalPairNum}) must be a single connected pad.`;
+        }
+      } else if (aPads.length === 1 && bPads.length === 0) {
+        pHint.textContent = autoStampPartner
+          ? `P${portalPairNum}: click on the board to stamp B${portalPairNum} (${aPads[0].length} cells) & advance, or drag from A${portalPairNum} to resize.`
+          : `P${portalPairNum}: A${portalPairNum} placed — drag-paint B${portalPairNum} (same shape/size) to advance, or drag from A${portalPairNum} to resize.`;
+      } else if (bPads.length === 1 && aPads.length === 0) {
+        pHint.textContent = `P${portalPairNum}: B${portalPairNum} placed — drag-paint A${portalPairNum} (same shape/size) to advance.`;
+      } else if (isPortalPairComplete(tMat, portalPairNum)) {
+        pHint.textContent = `P${portalPairNum} (A${portalPairNum} ↔ B${portalPairNum}) is paired — drag from a pad to resize, or paint empty space to start the next pair.`;
+      } else {
+        pHint.textContent = `P${portalPairNum}: drag-paint A${portalPairNum}, then drag-paint B${portalPairNum}. Adjacent pairs won't merge.`;
+      }
+
+      pWrap.append(pBar, pHint);
+      toolsHost.appendChild(pWrap);
     }
 
-    if (activeBrush === "__portal_link__") {
-      const tip = document.createElement("div");
-      tip.style.fontSize = "11px";
-      tip.style.color = "var(--text-muted)";
-      tip.style.marginBottom = "4px";
-      tip.textContent = portalLinkSource
-        ? `Portal link: ${portalLinkSource.token} — click partner portal pad (undirected)`
-        : "Click a portal pad, then click another portal pad to link them (undirected)";
-      toolsHost.appendChild(tip);
+    if (activeBrush === "__merge__") {
+      const mTip = document.createElement("div");
+      mTip.style.fontSize = "11px";
+      mTip.style.color = mergeErrorMsg ? "var(--accent-hot, #f59e0b)" : "var(--text-muted)";
+      mTip.style.marginBottom = "6px";
+      if (mergeErrorMsg) {
+        mTip.textContent = mergeErrorMsg;
+      } else if (mergeSource) {
+        const clean = mergeSource.token.replace("'", "").toUpperCase();
+        mTip.textContent = `Merge source: ${clean} — click a touching block of the same type to merge them`;
+      } else {
+        mTip.textContent = "Click a block, then click a touching block of the same type to merge them (or Shift+drag across a gap).";
+      }
+      toolsHost.appendChild(mTip);
     }
 
     if (activeBrush === "__oneway__") {
@@ -883,6 +1149,36 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
   const cellEls = Array.from({ length: rows }, () => Array(cols).fill(null));
   const tileElsByPiece = new Map();
 
+  let stampPreviewEls = [];
+  const clearStampPreview = () => {
+    for (const el of stampPreviewEls) {
+      el.style.outline = "";
+      el.style.outlineOffset = "";
+    }
+    stampPreviewEls = [];
+  };
+  const showStampPreview = (r, c) => {
+    clearStampPreview();
+    if (!canEdit || activeBrush !== "__portal__" || !autoStampPartner || dragActive) return;
+    if (isPortalToken(tMat[r]?.[c])) return;
+    const { aPads, bPads } = getPairPads(tMat, portalPairNum);
+    if (aPads.length !== 1 || bPads.length !== 0) return;
+    const forbidden = new Set(aPads[0].map(([ar, ac]) => `${ar},${ac}`));
+    const { cells, valid } = computeExactStampCells(aPads[0], r, c, rows, cols, forbidden);
+    const [, pBorder] = portalStyle(`B${portalPairNum}`);
+    const col = valid ? pBorder : "#ef4444";
+    for (const [sr, sc] of cells) {
+      const el = cellEls[sr]?.[sc];
+      if (!el) continue;
+      el.style.outline = `2px dashed ${col}`;
+      el.style.outlineOffset = "-3px";
+      stampPreviewEls.push(el);
+    }
+  };
+  if (canEdit) {
+    gridEl.addEventListener("pointerleave", clearStampPreview);
+  }
+
   const getPieceKey = (r, c) => {
     if (r < 0 || r >= rows || c < 0 || c >= cols) return null;
     if (pieces) {
@@ -921,6 +1217,22 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       chainBadgeMap.set(k, (chainBadgeMap.get(k) ? chainBadgeMap.get(k) + " " : "") + sym);
     }
   });
+
+  // Precompute broken/mismatched portal tokens so they are visibly flagged on the board
+  const brokenPortalSet = new Set();
+  for (const entry of collectBoardPortalEntries(tMat, portalLinks)) {
+    if (entry.kind === "ab") {
+      if (isPortalPairBroken(tMat, entry.num)) {
+        brokenPortalSet.add(`A${entry.num}`);
+        brokenPortalSet.add(`B${entry.num}`);
+      }
+    } else {
+      const pads = getPortalComponents(tMat, entry.tok);
+      if (pads.length > 2 || (pads.length >= 2 && entry.isLinked) || (pads.length === 2 && !samePortalShape(pads[0], pads[1]))) {
+        brokenPortalSet.add(entry.tok);
+      }
+    }
+  }
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -976,17 +1288,19 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         }
       } else if (zk && zk.startsWith("P:")) {
         const pName = zk.slice(2);
+        const isBrokenPortal = brokenPortalSet.has(pName);
         const [pBg, pBorder, pCol] = portalStyle(pName);
-        cell.style.background = pBg;
-        cell.style.borderTop = zSameTop ? "none" : `1.5px solid ${pBorder}`;
-        cell.style.borderBottom = zSameBottom ? "none" : `1.5px solid ${pBorder}`;
-        cell.style.borderLeft = zSameLeft ? "none" : `1.5px solid ${pBorder}`;
-        cell.style.borderRight = zSameRight ? "none" : `1.5px solid ${pBorder}`;
+        cell.style.background = isBrokenPortal ? "rgba(245, 158, 11, 0.18)" : pBg;
+        const borderStyle = isBrokenPortal ? "1.5px dashed #f59e0b" : `1.5px solid ${pBorder}`;
+        cell.style.borderTop = zSameTop ? "none" : borderStyle;
+        cell.style.borderBottom = zSameBottom ? "none" : borderStyle;
+        cell.style.borderLeft = zSameLeft ? "none" : borderStyle;
+        cell.style.borderRight = zSameRight ? "none" : borderStyle;
         cell.style.borderRadius = zBorderRadius;
         if (zoneAnchors.has(`${r},${c}`)) {
           const pLbl = document.createElement("span");
-          pLbl.textContent = pName;
-          pLbl.style.color = pCol;
+          pLbl.textContent = isBrokenPortal ? `${pName} ⚠` : pName;
+          pLbl.style.color = isBrokenPortal ? "#fbbf24" : pCol;
           pLbl.style.fontWeight = "700";
           pLbl.style.fontSize = pk !== null ? "9px" : `${Math.max(11, Math.floor(cellSize * 0.34))}px`;
           if (pk !== null) {
@@ -996,9 +1310,6 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
             pLbl.style.zIndex = "1";
           }
           cell.appendChild(pLbl);
-        }
-        if (portalLinkSource && portalLinkSource.cells.some(([pr, pc]) => pr === r && pc === c)) {
-          cell.style.boxShadow = "inset 0 0 0 2px #ec4899";
         }
       } else {
         cell.style.background = "var(--bg-cell)";
@@ -1050,8 +1361,47 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         const rBL = !sameBottom && !sameLeft ? rCorner : "0px";
         tile.style.borderRadius = `${rTL} ${rTR} ${rBR} ${rBL}`;
 
+        const cutTL = sameTop && sameLeft && getPieceKey(r - 1, c - 1) !== pk;
+        const cutTR = sameTop && sameRight && getPieceKey(r - 1, c + 1) !== pk;
+        const cutBR = sameBottom && sameRight && getPieceKey(r + 1, c + 1) !== pk;
+        const cutBL = sameBottom && sameLeft && getPieceKey(r + 1, c - 1) !== pk;
+        if (cutTL || cutTR || cutBR || cutBL) {
+          const pts = [];
+          if (cutTL) pts.push(`0 ${insetPx}px`, `${insetPx}px ${insetPx}px`, `${insetPx}px 0`);
+          else pts.push("0 0");
+          if (cutTR) pts.push(`calc(100% - ${insetPx}px) 0`, `calc(100% - ${insetPx}px) ${insetPx}px`, `100% ${insetPx}px`);
+          else pts.push("100% 0");
+          if (cutBR) pts.push(`100% calc(100% - ${insetPx}px)`, `calc(100% - ${insetPx}px) calc(100% - ${insetPx}px)`, `calc(100% - ${insetPx}px) 100%`);
+          else pts.push("100% 100%");
+          if (cutBL) pts.push(`${insetPx}px 100%`, `${insetPx}px calc(100% - ${insetPx}px)`, `0 calc(100% - ${insetPx}px)`);
+          else pts.push("0 100%");
+          tile.style.clipPath = `polygon(${pts.join(", ")})`;
+
+          const edgeCol = "var(--be-tile-edge, rgba(0, 0, 0, 0.72))";
+          const addInnerCap = (vSide, hSide) => {
+            const cap = document.createElement("div");
+            cap.style.position = "absolute";
+            cap.style[vSide] = "0px";
+            cap.style[hSide] = "0px";
+            cap.style.width = `${insetPx + 2}px`;
+            cap.style.height = `${insetPx + 2}px`;
+            cap.style.boxSizing = "border-box";
+            cap.style.pointerEvents = "none";
+            cap.style[vSide === "top" ? "borderBottom" : "borderTop"] = `2px solid ${edgeCol}`;
+            cap.style[hSide === "left" ? "borderRight" : "borderLeft"] = `2px solid ${edgeCol}`;
+            tile.appendChild(cap);
+          };
+          if (cutTL) addInnerCap("top", "left");
+          if (cutTR) addInnerCap("top", "right");
+          if (cutBR) addInnerCap("bottom", "right");
+          if (cutBL) addInnerCap("bottom", "left");
+        }
+
         if (chainSourceToken && cleanTok === chainSourceToken) {
           tile.style.boxShadow = "0 0 0 2px #38bdf8";
+        }
+        if (mergeSource && mergeSource.cells.some(([mr, mc]) => mr === r && mc === c)) {
+          tile.style.boxShadow = "0 0 0 2px #14b8a6";
         }
 
         if (isIce) {
@@ -1074,7 +1424,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
             cb.textContent = badge;
             cb.style.position = "absolute";
             cb.style.bottom = "1px";
-            cb.style.left = "2px";
+            cb.style.left = "4px";
             cb.style.fontSize = "8px";
             tile.appendChild(cb);
           }
@@ -1084,7 +1434,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
             sub.textContent = cleanTok.toUpperCase();
             sub.style.position = "absolute";
             sub.style.bottom = "1px";
-            sub.style.right = "2px";
+            sub.style.right = "4px";
             sub.style.fontSize = "8px";
             sub.style.opacity = "0.75";
             tile.appendChild(sub);
@@ -1102,8 +1452,8 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
             toggleIceOnPiece(r, c);
             return;
           }
-          if (e.button !== 2 && activeBrush === "__portal_link__") {
-            handlePortalLinkClick(r, c);
+          if (e.button !== 2 && activeBrush === "__merge__") {
+            handleMergeClick(r, c);
             return;
           }
           if (e.button !== 2 && (activeBrush === "__chain_same__" || activeBrush === "__chain_invert__")) {
@@ -1114,14 +1464,44 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
           dragActive = true;
           dragVisited = new Set([`${r},${c}`]);
           dragErase = e.button === 2;
+          dragShift = e.shiftKey;
 
           if (dragErase) {
             dragToken = "o";
           } else {
             const brushDef = BRUSHES.find((b) => b.token === activeBrush) || BRUSHES[0];
             if (activeBrush === "__portal__") {
-              dragToken = `P${portalPairNum}`;
-              pendingPortalAutoAdvance = true;
+              const clickedTok = tMat[r]?.[c];
+              if (isPortalToken(clickedTok)) {
+                dragToken = clickedTok;
+                const mab = String(clickedTok).match(/^[AB](\d+)$/);
+                if (mab) {
+                  portalPairNum = parseInt(mab[1], 10);
+                  pendingPortalAutoAdvance = !isPortalPairComplete(tMat, portalPairNum);
+                } else {
+                  pendingPortalAutoAdvance = false;
+                }
+              } else {
+                if (isPortalPairComplete(tMat, portalPairNum)) {
+                  portalPairNum = nextUnusedPortalPairNum(tMat, portalLinks, portalPairNum + 1);
+                }
+                const { aPads, bPads } = getPairPads(tMat, portalPairNum);
+                if (autoStampPartner && aPads.length === 1 && bPads.length === 0) {
+                  const forbidden = new Set(aPads[0].map(([ar, ac]) => `${ar},${ac}`));
+                  const { cells, valid } = computeExactStampCells(aPads[0], r, c, rows, cols, forbidden);
+                  if (valid) {
+                    clearStampPreview();
+                    dragActive = false;
+                    pendingPortalAutoAdvance = true;
+                    applyPortalStampCells(cells, `B${portalPairNum}`);
+                  } else {
+                    dragActive = false;
+                  }
+                  return;
+                }
+                dragToken = aPads.length === 0 ? `A${portalPairNum}` : `B${portalPairNum}`;
+                pendingPortalAutoAdvance = true;
+              }
             } else if (brushDef.kind === "terrain") {
               dragToken = activeBrush;
             } else if (activeBrush === "t") {
@@ -1129,7 +1509,11 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
               lastPieceToken = dragToken;
             } else {
               const effectiveBase = activeBrush === "__oneway__" ? oneWayDirToken : activeBrush;
-              if (e.shiftKey || !autoNewPiece) {
+              const existingTok = bMat[r]?.[c];
+              const existingBase = existingTok && existingTok !== "o" ? existingTok.replace("'", "")[0].toLowerCase() : null;
+              if (existingBase === effectiveBase) {
+                dragToken = existingTok;
+              } else if (e.shiftKey || !autoNewPiece) {
                 const lastBase = lastPieceToken.replace("'", "")[0];
                 dragToken = lastBase === effectiveBase ? lastPieceToken : nextFreeToken(bMat, effectiveBase, iceModifier);
               } else {
@@ -1142,7 +1526,10 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         });
 
         cell.addEventListener("pointerenter", () => {
-          if (!dragActive) return;
+          if (!dragActive) {
+            showStampPreview(r, c);
+            return;
+          }
           const key = `${r},${c}`;
           if (dragVisited.has(key)) return;
           dragVisited.add(key);
@@ -1165,6 +1552,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       const stB = parseTokenMatrix(st.blocks, rows, cols);
       const stBoard = Array.isArray(st.board) && st.board.length === rows ? st.board : rebuildBoard(stT, stB);
       const stPieces = Array.isArray(st.pieces) && st.pieces.length === rows ? st.pieces : null;
+
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           let k = null;
@@ -1254,6 +1642,10 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
           curCells.map(([r, c]) => tMat[r]?.[c]).filter((t) => isPortalToken(t))
         );
         const linkedToks = new Set(exitPortalToks);
+        for (const t of exitPortalToks) {
+          const partner = partnerPortalToken(t);
+          if (partner) linkedToks.add(partner);
+        }
         for (const pair of portalLinks) {
           if (Array.isArray(pair) && pair.length === 2) {
             if (exitPortalToks.has(pair[0])) linkedToks.add(pair[1]);
@@ -1261,6 +1653,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
           }
         }
         const candEntry = [];
+
         for (let r = 0; r < rows; r++) {
           for (let c = 0; c < cols; c++) {
             const tok = tMat[r]?.[c];

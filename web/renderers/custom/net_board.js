@@ -1,5 +1,6 @@
 // Custom interactive renderer & editor for Net / Rotating Pipe Network (TKT-06)
 import { animateStatePlace, animateStatePulse } from "/renderers/motion.js";
+import { createSizeDrawer } from "/renderers/size_drawer.js";
 import {
   N, E, S, W,
   rotateMaskCW,
@@ -76,19 +77,16 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     bar.style.justifyContent = "center";
     bar.style.alignItems = "center";
 
-    const sizeSel = document.createElement("select");
-    for (let d = 3; d <= 9; d++) {
-      const opt = document.createElement("option");
-      opt.value = String(d);
-      opt.textContent = `${d}×${d}`;
-      if (d === rows && d === cols) opt.selected = true;
-      sizeSel.appendChild(opt);
-    }
-    sizeSel.addEventListener("change", () => {
-      const d = Number(sizeSel.value);
-      onEdit(makeEmptyNet(d, d, renderState));
-    });
-    bar.appendChild(sizeSel);
+    bar.appendChild(
+      createSizeDrawer({
+        rows,
+        cols,
+        minDim: 3,
+        maxDim: 9,
+        isSquare: true,
+        onApply: (d) => onEdit(makeEmptyNet(d, d, renderState)),
+      })
+    );
 
     const colorSel = document.createElement("select");
     colorSel.title = "Color channel for Source / Bulb";
