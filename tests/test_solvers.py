@@ -945,6 +945,94 @@ def test_rubiks_cube_cfop_zz_solved_auf():
             assert final["state"]["faces"] == solved, f"{method} left unsolved stickers on {preset_name}"
 
 
+def test_net_pipes_variants_unsolvable_and_abort():
+    from solvers.net_pipes import N, E, S, W, _cell
+
+    entry = SOLVERS["net_pipes"]
+
+    # 1. Cooperative abort stops immediately after start
+    preset = copy.deepcopy(entry.meta["presets"]["5x5 Classic Net"])
+    steps = list(entry.solve(preset, {}, lambda: True))
+    assert len(steps) == 1 and steps[0]["type"] == "start"
+
+    # 2. Locked tile pointing into a hazard is unsolvable
+    bad_hazard = {
+        "rows": 2,
+        "cols": 2,
+        "wrap": False,
+        "no_loops": True,
+        "cells": [
+            [_cell(E, role="source", locked=True), _cell(0, role="hazard", locked=True)],
+            [_cell(N, role="bulb", locked=False), _cell(0, role="hole", locked=True)],
+        ],
+    }
+    res_bad = run_solver_sync(entry, bad_hazard, {"wrap": False, "no_loops": True})
+    assert res_bad["ok"] is True
+    assert res_bad["steps"][-1]["type"] == "failed"
+
+    # 3. 2x2 closed loop fails under no_loops=True, succeeds under no_loops=False
+    loop_2x2 = {
+        "rows": 2,
+        "cols": 2,
+        "wrap": False,
+        "cells": [
+            [_cell(N | E, role="source"), _cell(N | E, role="pipe")],
+            [_cell(N | E, role="pipe"), _cell(N | E, role="bulb")],
+        ],
+    }
+    res_tree = run_solver_sync(entry, copy.deepcopy(loop_2x2), {"wrap": False, "no_loops": True})
+    assert res_tree["steps"][-1]["type"] == "failed"
+    res_loop = run_solver_sync(entry, copy.deepcopy(loop_2x2), {"wrap": False, "no_loops": False})
+    assert res_loop["steps"][-1]["type"] == "solution"
+
+    # 4. Multi-color clash (two different-colored sources forced to connect) fails
+    color_clash = {
+        "rows": 1,
+        "cols": 2,
+        "wrap": False,
+        "cells": [
+            [_cell(E, role="source", color=1, locked=True), _cell(W, role="source", color=2, locked=True)],
+        ],
+    }
+    res_clash = run_solver_sync(entry, color_clash, {"wrap": False, "no_loops": True})
+    assert res_clash["steps"][-1]["type"] == "failed"
+
+
+def test_pipe_slide_variants_unsolvable_and_abort():
+    from solvers.pipe_slide import parse_pipe_text
+
+    entry = SOLVERS["pipe_slide"]
+
+    # 1. Cooperative abort stops immediately after start
+    preset = copy.deepcopy(entry.meta["presets"]["5x5 Start-to-End (Classic)"])
+    steps = list(entry.solve(preset, {}, lambda: True))
+    assert len(steps) == 1 and steps[0]["type"] == "start"
+
+    # 2. Missing blank in blank-slide mode fails cleanly
+    no_blank = parse_pipe_text("(e), ew, [w]\nns, ns, ns", slide_mode="blank")
+    res_nb = run_solver_sync(entry, no_blank, {"slide_mode": "blank"})
+    assert res_nb["ok"] is True
+    assert res_nb["steps"][-1]["type"] == "failed"
+
+    # 3. Hazard touched by active path rejects invalid connection
+    haz_blocked = parse_pipe_text("(e), X, [w]\nb, ew, ns", slide_mode="blank")
+    res_haz = run_solver_sync(entry, haz_blocked, {"slide_mode": "blank"})
+    assert res_haz["ok"] is True
+    assert res_haz["steps"][-1]["type"] == "failed"
+
+    # 4. Locked tile prevents sliding and preserves its position across moves
+    locked_ok = parse_pipe_text("(e), ew!, sw, b\nns, X, b, nw\nns, ew, [n], ns", slide_mode="blank")
+    # Also verify locked preset keeps locked cell at (2, 1) unchanged in final solution
+    p2 = copy.deepcopy(entry.meta["presets"]["4x4 Locked & Hazard"])
+    res_p2 = run_solver_sync(entry, p2, {"slide_mode": "blank", "no_loops": True})
+    assert res_p2["steps"][-1]["type"] == "solution"
+    final_cells = res_p2["steps"][-1]["state"]["cells"]
+    assert final_cells[2][1]["locked"] is True and final_cells[2][1]["mask"] == 10
+    assert final_cells[1][1]["role"] == "hazard"
+    assert [1, 1] not in res_p2["steps"][-1]["state"]["lit"]
+
+
+
 
 
 

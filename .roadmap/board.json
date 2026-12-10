@@ -189,7 +189,7 @@
     },
     {
       "classified_by": "agent",
-      "column": "backlog",
+      "column": "completed",
       "cynefin": "complicated",
       "dependencies": [],
       "id": "TKT-06",
@@ -197,6 +197,21 @@
       "priority": "Medium",
       "spec_file": "tasks/TKT-06.md",
       "title": "Add Net / Rotating Pipe Network solver (with variant rules)",
+      "visibility": 3,
+      "wardley": "custom"
+    },
+    {
+      "classified_by": "agent",
+      "column": "completed",
+      "cynefin": "complicated",
+      "dependencies": [
+        "TKT-06"
+      ],
+      "id": "TKT-07",
+      "kano": "delighter",
+      "priority": "Medium",
+      "spec_file": "tasks/TKT-07.md",
+      "title": "Add Sliding Pipe solver (Roll the Ball / Wrapped Blank / Torus Shift)",
       "visibility": 3,
       "wardley": "custom"
     }

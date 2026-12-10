@@ -13,7 +13,7 @@ Add a pure-Python solver (`solvers/net_pipes.py`) and custom interactive rendere
 Because rotating-pipe puzzles have many rule variants, design the solver around composable constraints rather than hardcoded tricks:
 1. **Colored Sources → Matching Bulbs**: Multiple colored sources where each terminating bulb must be powered by a path from a matching-color source (and distinct colors cannot short-circuit / mix).
 2. **No-Loose-Ends / Infinity-Loop Mode**: Relax the strict-tree requirement (`no_loops: false`) when all that matters is zero unbound ports and powering all bulbs/tiles.
-3. **Obstacles**: Blockades/walls (impassable edges or dead cells), holes (void cells that cannot be connected into), and hazards (cells/ports that must remain unpowered or avoided).
+3. **Obstacles & Locked Tiles**: Blockades/walls (impassable edges or dead cells), holes (void cells that cannot be connected into), hazards (cells that must remain unpowered/untouched), and locked tiles (no turn / domain size 1).
 
 ## Reasoning-First Solver Design
 - Represent each cell's domain as its valid 90° rotation states (1 for cross, 2 for line, 4 for corner/tee/terminator).

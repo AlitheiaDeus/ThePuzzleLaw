@@ -351,6 +351,48 @@ const THUMBS = {
     </svg>`;
   },
 
+  // Rotating Pipe Network (Net): lit center source feeding 3x3 pipe tree + bulbs
+  net_pipes: `
+    <svg viewBox="0 0 120 64" class="hub-svg" aria-hidden="true">
+      <g fill="none" stroke="var(--border)" stroke-width="1.2">
+        <rect x="33" y="5" width="54" height="54" rx="4"/>
+        <line x1="51" y1="5" x2="51" y2="59"/>
+        <line x1="69" y1="5" x2="69" y2="59"/>
+        <line x1="33" y1="23" x2="87" y2="23"/>
+        <line x1="33" y1="41" x2="87" y2="41"/>
+      </g>
+      <g fill="none" stroke="var(--accent-primary)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M42 14 L60 14 L60 50 L78 50"/>
+        <path d="M60 32 L42 32 L42 50"/>
+        <path d="M60 32 L78 32 L78 14"/>
+      </g>
+      <circle cx="60" cy="32" r="5.5" fill="var(--bg-panel)" stroke="var(--accent-primary)" stroke-width="2.2"/>
+      <circle cx="60" cy="32" r="2.4" fill="var(--accent-primary)"/>
+      <circle cx="42" cy="14" r="3.6" fill="var(--accent-hot)"/>
+      <circle cx="78" cy="14" r="3.6" fill="var(--accent-primary)"/>
+      <circle cx="42" cy="50" r="3.6" fill="var(--accent-primary)"/>
+      <circle cx="78" cy="50" r="3.6" fill="var(--accent-hot)"/>
+    </svg>`,
+
+  // Sliding Pipe: Start (S) -> sliding pipe tile -> End [E] with blank slot and slide arrow
+  pipe_slide: `
+    <svg viewBox="0 0 120 64" class="hub-svg" aria-hidden="true">
+      <g fill="var(--bg-panel)" stroke="var(--border)" stroke-width="1.4">
+        <rect x="24" y="10" width="22" height="22" rx="3"/>
+        <rect x="49" y="10" width="22" height="22" rx="3" fill="none" stroke-dasharray="3 2"/>
+        <rect x="74" y="10" width="22" height="22" rx="3"/>
+        <rect x="24" y="34" width="22" height="22" rx="3"/>
+        <rect x="49" y="34" width="22" height="22" rx="3" stroke="var(--accent-primary)"/>
+        <rect x="74" y="34" width="22" height="22" rx="3"/>
+      </g>
+      <path d="M35 21 L46 21" stroke="var(--accent-primary)" stroke-width="3.6" stroke-linecap="round"/>
+      <circle cx="35" cy="21" r="4.8" fill="var(--accent-primary)"/>
+      <path d="M74 21 L85 21" stroke="var(--accent-hot)" stroke-width="3.6" stroke-linecap="round"/>
+      <rect x="80" y="16" width="10" height="10" rx="2" fill="var(--bg-panel)" stroke="var(--accent-hot)" stroke-width="2"/>
+      <path d="M49 45 L71 45" stroke="var(--accent-primary)" stroke-width="3.6" stroke-linecap="round"/>
+      <path d="M60 33 L60 22 M56.5 25.5 L60 22 L63.5 25.5" fill="none" stroke="var(--accent-secondary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`,
+
   // Simple hot & cold circles using Urjo's custom colors (red & blue)
   urjo: (s) => {
     const cold = solverColor(s, 1, "var(--pal-blue)");
