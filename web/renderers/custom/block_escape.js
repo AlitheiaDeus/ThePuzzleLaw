@@ -918,7 +918,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     if (isPortalToken(t)) return `P:${t}`;
     const v = String(board[r]?.[c] || "");
     if (v === "★") return "T";
-    if (pk === null && isPortalToken(v)) return `P:${v}`;
+    if (getPieceKey(r, c) === null && isPortalToken(v)) return `P:${v}`;
     return null;
   };
   const zoneAnchors = computeAnchorCells(rows, cols, getZoneKey);
