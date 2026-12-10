@@ -329,8 +329,10 @@ function getConnectedCells(bMat, startR, startC) {
   return out;
 }
 
-export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null) {
+export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null, panelTools = null) {
   stage.innerHTML = "";
+  if (panelTools) panelTools.innerHTML = "";
+  const toolsHost = panelTools || stage;
 
   const [rows, cols] = getDimensions(renderState);
   const tMat = parseTokenMatrix(renderState.terrain, rows, cols);
@@ -344,7 +346,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
   const chains = Array.isArray(renderState.chains) ? renderState.chains : [];
   const portalLinks = Array.isArray(renderState.portal_links) ? renderState.portal_links : [];
   lastRenderedTerrainMat = tMat;
-  lastRenderCtx = { stage, solver, renderState, highlights, editable, onEdit };
+  lastRenderCtx = { stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools };
 
   const canEdit = editable && typeof onEdit === "function";
 
@@ -396,13 +398,13 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     const curTok = tMat[r]?.[c];
     if (!isPortalToken(curTok)) {
       portalLinkSource = null;
-      render(stage, solver, renderState, highlights, editable, onEdit);
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       return;
     }
     const padCells = getConnectedCells(tMat, r, c);
     if (!portalLinkSource) {
       portalLinkSource = { token: curTok, cells: padCells };
-      render(stage, solver, renderState, highlights, editable, onEdit);
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       return;
     }
     const samePad =
@@ -410,7 +412,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       portalLinkSource.cells.some(([sr, sc]) => sr === r && sc === c);
     if (samePad) {
       portalLinkSource = null;
-      render(stage, solver, renderState, highlights, editable, onEdit);
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       return;
     }
 
@@ -471,18 +473,18 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     const curTok = bMat[r]?.[c];
     if (!curTok || curTok === "o") {
       chainSourceToken = null;
-      render(stage, solver, renderState, highlights, editable, onEdit);
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       return;
     }
     const cleanTok = curTok.replace("'", "").toLowerCase();
     if (!chainSourceToken) {
       chainSourceToken = cleanTok;
-      render(stage, solver, renderState, highlights, editable, onEdit);
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       return;
     }
     if (chainSourceToken === cleanTok) {
       chainSourceToken = null;
-      render(stage, solver, renderState, highlights, editable, onEdit);
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       return;
     }
 
@@ -523,7 +525,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
           portalPairNum = nextAvailablePortalNum(lastRenderedTerrainMat, portalPairNum + 1);
           if (lastRenderCtx) {
             const c = lastRenderCtx;
-            render(c.stage, c.solver, c.renderState, c.highlights, c.editable, c.onEdit);
+            render(c.stage, c.solver, c.renderState, c.highlights, c.editable, c.onEdit, c.setSolveAllowed, c.transition, c.panelTools);
           }
         }
       }
@@ -651,7 +653,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     btnNewPiece.title = "When ON, each drag stroke creates a separate block ID. Hold Shift to extend the last piece.";
     btnNewPiece.addEventListener("click", () => {
       autoNewPiece = !autoNewPiece;
-      render(stage, solver, renderState, highlights, editable, onEdit);
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
     });
 
     const btnIceMod = document.createElement("button");
@@ -659,7 +661,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     btnIceMod.textContent = iceModifier ? "Paint Iced: ON" : "Paint Iced: OFF";
     btnIceMod.addEventListener("click", () => {
       iceModifier = !iceModifier;
-      render(stage, solver, renderState, highlights, editable, onEdit);
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
     });
 
     const btnText = document.createElement("button");
@@ -667,11 +669,11 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     btnText.textContent = "Text Import";
     btnText.addEventListener("click", () => {
       showTextDrawer = !showTextDrawer;
-      render(stage, solver, renderState, highlights, editable, onEdit);
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
     });
 
     topBar.append(rowsCtrl.wrap, colsCtrl.wrap, btnClear, btnNewPiece, btnIceMod, btnText);
-    stage.appendChild(topBar);
+    toolsHost.appendChild(topBar);
 
     // 2. Brush Bar
     const brushBar = document.createElement("div");
@@ -711,11 +713,11 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         activeBrush = item.token;
         chainSourceToken = null;
         portalLinkSource = null;
-        render(stage, solver, renderState, highlights, editable, onEdit);
+        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       });
       brushBar.appendChild(btn);
     }
-    stage.appendChild(brushBar);
+    toolsHost.appendChild(brushBar);
 
     if (activeBrush === "__portal__") {
       const pBar = document.createElement("div");
@@ -732,7 +734,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       btnPrev.style.fontSize = "11px";
       btnPrev.addEventListener("click", () => {
         portalPairNum = Math.max(0, portalPairNum - 1);
-        render(stage, solver, renderState, highlights, editable, onEdit);
+        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       });
       const btnNext = document.createElement("button");
       btnNext.className = "btn";
@@ -741,10 +743,10 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       btnNext.style.fontSize = "11px";
       btnNext.addEventListener("click", () => {
         portalPairNum = Math.min(20, portalPairNum + 1);
-        render(stage, solver, renderState, highlights, editable, onEdit);
+        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       });
       pBar.append(pLbl, btnPrev, btnNext);
-      stage.appendChild(pBar);
+      toolsHost.appendChild(pBar);
     }
 
     if (activeBrush === "__portal_link__") {
@@ -755,7 +757,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       tip.textContent = portalLinkSource
         ? `Portal link: ${portalLinkSource.token} — click partner portal pad (undirected)`
         : "Click a portal pad, then click another portal pad to link them (undirected)";
-      stage.appendChild(tip);
+      toolsHost.appendChild(tip);
     }
 
     if (activeBrush === "__oneway__") {
@@ -775,11 +777,11 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         b.textContent = od.label;
         b.addEventListener("click", () => {
           oneWayDirToken = od.token;
-          render(stage, solver, renderState, highlights, editable, onEdit);
+          render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
         });
         owBar.appendChild(b);
       }
-      stage.appendChild(owBar);
+      toolsHost.appendChild(owBar);
     }
 
     if (activeBrush === "t") {
@@ -799,11 +801,11 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         b.textContent = td.label;
         b.addEventListener("click", () => {
           targetDirToken = td.token;
-          render(stage, solver, renderState, highlights, editable, onEdit);
+          render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
         });
         tdBar.appendChild(b);
       }
-      stage.appendChild(tdBar);
+      toolsHost.appendChild(tdBar);
     }
 
     if ((activeBrush === "__chain_same__" || activeBrush === "__chain_invert__") && chainSourceToken) {
@@ -812,13 +814,13 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       tip.style.color = "var(--text-muted)";
       tip.style.marginBottom = "6px";
       tip.textContent = `Chain source: ${chainSourceToken.toUpperCase()} — click target piece`;
-      stage.appendChild(tip);
+      toolsHost.appendChild(tip);
     }
 
     if (showTextDrawer) {
       const drawer = document.createElement("div");
       drawer.style.display = "grid";
-      drawer.style.gridTemplateColumns = "1fr 1fr";
+      drawer.style.gridTemplateColumns = panelTools ? "1fr" : "1fr 1fr";
       drawer.style.gap = "8px";
       drawer.style.marginBottom = "10px";
       drawer.style.width = "100%";
@@ -873,7 +875,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         onEdit(next);
       });
       drawer.appendChild(applyBtn);
-      stage.appendChild(drawer);
+      toolsHost.appendChild(drawer);
     }
   }
 
@@ -1410,7 +1412,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     }
   });
   copyBar.appendChild(btnCopy);
-  stage.appendChild(copyBar);
+  toolsHost.appendChild(copyBar);
 
   // 4. Active Chains & Portal Links summary (with click-to-remove when editing)
   if (portalLinks.length > 0) {
@@ -1440,7 +1442,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       }
       pLinkBar.appendChild(chip);
     });
-    stage.appendChild(pLinkBar);
+    toolsHost.appendChild(pLinkBar);
   }
 
   if (chains.length > 0) {
@@ -1469,6 +1471,6 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       }
       cBar.appendChild(chip);
     });
-    stage.appendChild(cBar);
+    toolsHost.appendChild(cBar);
   }
 }

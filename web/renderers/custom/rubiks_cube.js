@@ -259,8 +259,10 @@ function build3DFace(faceCode, grid, activeFace, editable, onStickerPaint, turnB
   return faceEl;
 }
 
-export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition = null) {
+export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition = null, panelTools = null) {
   stage.innerHTML = "";
+  if (panelTools) panelTools.innerHTML = "";
+  const toolsHost = panelTools || stage;
   const faces = cloneFaces(renderState?.faces);
   const counts = countColors(faces);
   const validation = validateStickers(faces);
@@ -308,7 +310,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       btn.appendChild(label);
       btn.addEventListener("click", () => {
         activeBrush = c.code;
-        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       });
       topBar.appendChild(btn);
     }
@@ -357,10 +359,14 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
   btnResetView.addEventListener("click", () => {
     rotX = DEFAULT_ROT_X;
     rotY = DEFAULT_ROT_Y;
-    render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+    render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
   });
   topBar.appendChild(btnResetView);
-  root.appendChild(topBar);
+  if (editable) {
+    toolsHost.appendChild(topBar);
+  } else {
+    root.appendChild(topBar);
+  }
 
   // Main visual row: 3D Isometric Cube + 2D Unfolded Net
   const mainRow = document.createElement("div");
@@ -559,13 +565,13 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       });
       turnBar.appendChild(b);
     }
-    root.appendChild(turnBar);
+    toolsHost.appendChild(turnBar);
 
     if (!validation.valid) {
       const warn = document.createElement("div");
       warn.style.cssText = "font-size:12px; color:var(--accent-hot); font-weight:600;";
       warn.textContent = validation.reason;
-      root.appendChild(warn);
+      toolsHost.appendChild(warn);
     }
   }
 

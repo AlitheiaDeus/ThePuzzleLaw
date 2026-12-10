@@ -305,8 +305,10 @@ function collectBoardTokens(tubes) {
   return ordered;
 }
 
-function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition = null) {
+function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition = null, panelTools = null) {
   stage.innerHTML = "";
+  if (panelTools) panelTools.innerHTML = "";
+  const toolsHost = panelTools || stage;
   const tubes = Array.isArray(renderState?.tubes) ? renderState.tubes : [];
   const caps = Array.isArray(renderState?.capacities)
     ? renderState.capacities.slice(0, tubes.length)
@@ -390,7 +392,7 @@ function render(stage, solver, renderState, highlights, editable, onEdit, setSol
       btnLabels.title = "Toggle numeric (1,2,3) vs letter (A,B,C) display for numeric presets";
       btnLabels.addEventListener("click", () => {
         labelStyle = labelStyle === "123" ? "ABC" : "123";
-        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       });
       bar.appendChild(btnLabels);
     }
@@ -411,7 +413,7 @@ function render(stage, solver, renderState, highlights, editable, onEdit, setSol
     eraserBtn.title = "Eraser (or Right-click any slot)";
     eraserBtn.addEventListener("click", () => {
       activeBrush = ERASER_TOKEN;
-      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
     });
     bar.appendChild(eraserBtn);
 
@@ -431,7 +433,7 @@ function render(stage, solver, renderState, highlights, editable, onEdit, setSol
       sw.textContent = displayLabel(tok);
       sw.addEventListener("click", () => {
         activeBrush = tok;
-        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       });
       bar.appendChild(sw);
     }
@@ -465,11 +467,11 @@ function render(stage, solver, renderState, highlights, editable, onEdit, setSol
         customBrushes.push(rawTok);
       }
       activeBrush = rawTok;
-      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
     });
     bar.appendChild(addTokWrap);
 
-    stage.appendChild(bar);
+    toolsHost.appendChild(bar);
 
     // Row 2: Compact Comma/Period/Slash Notation Panel
     const notePanel = document.createElement("div");
@@ -524,7 +526,7 @@ function render(stage, solver, renderState, highlights, editable, onEdit, setSol
     noteRow.appendChild(noteApply);
     notePanel.appendChild(noteRow);
     notePanel.appendChild(noteErr);
-    stage.appendChild(notePanel);
+    toolsHost.appendChild(notePanel);
   }
 
   // Tubes Rack
@@ -714,12 +716,12 @@ function render(stage, solver, renderState, highlights, editable, onEdit, setSol
         e.preventDefault();
         cursor = { tubeIdx, slotIdx: Math.min(cap - 1, slotIdx + 1) };
         focusRackAfterRender = true;
-        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
         cursor = { tubeIdx, slotIdx: Math.max(0, slotIdx - 1) };
         focusRackAfterRender = true;
-        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       } else if (e.key === "ArrowRight" || (e.key === "Tab" && !e.shiftKey)) {
         e.preventDefault();
         const nextTube = (tubeIdx + 1) % tubes.length;
@@ -729,7 +731,7 @@ function render(stage, solver, renderState, highlights, editable, onEdit, setSol
           slotIdx: e.key === "Tab" ? 0 : Math.min(slotIdx, nextCap - 1),
         };
         focusRackAfterRender = true;
-        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       } else if (e.key === "ArrowLeft" || (e.key === "Tab" && e.shiftKey)) {
         e.preventDefault();
         const prevTube = (tubeIdx - 1 + tubes.length) % tubes.length;
@@ -739,7 +741,7 @@ function render(stage, solver, renderState, highlights, editable, onEdit, setSol
           slotIdx: e.key === "Tab" ? 0 : Math.min(slotIdx, prevCap - 1),
         };
         focusRackAfterRender = true;
-        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed);
+        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       } else if (e.key === "Backspace") {
         e.preventDefault();
         cursor = { tubeIdx, slotIdx: Math.max(0, slotIdx - 1) };
@@ -897,8 +899,10 @@ function hanoiPegName(idx) {
   return idx < 26 ? String.fromCharCode(65 + idx) : String(idx + 1);
 }
 
-function renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition = null) {
+function renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition = null, panelTools = null) {
   stage.innerHTML = "";
+  if (panelTools) panelTools.innerHTML = "";
+  const toolsHost = panelTools || stage;
   const sm = solver.stack_meta || {};
   const minPegs = sm.min_pegs ?? 3;
   const maxPegs = sm.max_pegs ?? 5;
@@ -976,7 +980,7 @@ function renderHanoi(stage, solver, renderState, highlights, editable, onEdit, s
         : "Click a peg, then another peg to arrange a custom starting state";
     bar.appendChild(hint);
 
-    stage.appendChild(bar);
+    toolsHost.appendChild(bar);
   }
 
   const rack = document.createElement("div");
@@ -1114,10 +1118,10 @@ function renderHanoi(stage, solver, renderState, highlights, editable, onEdit, s
   }
 }
 
-export function renderStack(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition = null) {
+export function renderStack(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition = null, panelTools = null) {
   const style = solver.stack_meta?.style || "tube";
   if (style === "hanoi") {
-    return renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition);
+    return renderHanoi(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
   }
-  return render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition);
+  return render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
 }

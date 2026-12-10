@@ -44,8 +44,10 @@ function cycleIneq(cur) {
   return "";
 }
 
-export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null) {
+export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null, panelTools = null) {
   stage.innerHTML = "";
+  if (panelTools) panelTools.innerHTML = "";
+  const toolsHost = panelTools || stage;
   const board = renderState?.board || [];
   const prevBoard = !editable && transition?.enabled ? (transition?.fromStep?.state?.board || transition?.prevStep?.state?.board) : null;
   const n = renderState?.size || board.length || 4;
@@ -100,7 +102,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     });
     bar.appendChild(btnClearAll);
 
-    stage.appendChild(bar);
+    toolsHost.appendChild(bar);
   }
 
   const hlSet = new Set((highlights?.cells || []).map(([r, c]) => `${r},${c}`));

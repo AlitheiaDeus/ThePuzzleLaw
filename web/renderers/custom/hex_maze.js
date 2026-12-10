@@ -73,12 +73,14 @@ function resizeBoard(board, nr, nc) {
   return out;
 }
 
-export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null) {
+export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null, panelTools = null) {
   if (renderState?.geometry !== "Hexagonal (6-Way)") {
-    return renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition);
+    return renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
   }
 
   stage.innerHTML = "";
+  if (panelTools) panelTools.innerHTML = "";
+  const toolsHost = panelTools || stage;
   const board = renderState?.board || [];
   const rows = board.length;
   const cols = board[0]?.length || 0;
@@ -131,7 +133,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     btnTiles.textContent = "Edit: Tiles";
     btnTiles.addEventListener("click", () => {
       hexEditMode = "tiles";
-      render(stage, solver, renderState, highlights, editable, onEdit);
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
     });
     bar.appendChild(btnTiles);
 
@@ -140,7 +142,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     btnEdges.textContent = "Edit: Edges";
     btnEdges.addEventListener("click", () => {
       hexEditMode = "edges";
-      render(stage, solver, renderState, highlights, editable, onEdit);
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
     });
     bar.appendChild(btnEdges);
 
@@ -173,13 +175,13 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         btn.appendChild(txt);
         btn.addEventListener("click", () => {
           activeHexBrush = b.val;
-          render(stage, solver, renderState, highlights, editable, onEdit);
+          render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
         });
         bar.appendChild(btn);
       }
     }
 
-    root.appendChild(bar);
+    toolsHost.appendChild(bar);
   }
 
   const radius = Math.max(18, Math.min(30, Math.floor(380 / Math.max(rows, cols))));

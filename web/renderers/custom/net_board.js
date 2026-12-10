@@ -54,8 +54,10 @@ function resizeNet(state, newRows, newCols) {
   return next;
 }
 
-export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null) {
+export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null, panelTools = null) {
   stage.innerHTML = "";
+  if (panelTools) panelTools.innerHTML = "";
+  const toolsHost = panelTools || stage;
   const cells = renderState?.cells || [];
   const rows = renderState?.rows || cells.length || 5;
   const cols = renderState?.cols || (cells[0]?.length || 5);
@@ -126,17 +128,10 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     btnText.textContent = showTextDrawer ? "Hide Text" : "Text Import";
     btnText.addEventListener("click", () => {
       showTextDrawer = !showTextDrawer;
-      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition);
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
     });
     bar.appendChild(btnText);
-
-    const btnClear = document.createElement("button");
-    btnClear.type = "button";
-    btnClear.className = "btn";
-    btnClear.textContent = "Clear";
-    btnClear.addEventListener("click", () => onEdit(makeEmptyNet(rows, cols, renderState)));
-    bar.appendChild(btnClear);
-    wrapper.appendChild(bar);
+    toolsHost.appendChild(bar);
 
     // Row 2: Tool palette
     const palette = document.createElement("div");
@@ -160,11 +155,11 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       }
       btn.addEventListener("click", () => {
         activeTool = tool.id;
-        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition);
+        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       });
       palette.appendChild(btn);
     }
-    wrapper.appendChild(palette);
+    toolsHost.appendChild(palette);
 
     // Optional Text Import/Export drawer
     if (showTextDrawer) {
@@ -203,7 +198,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         }
       });
       drawer.appendChild(applyBtn);
-      wrapper.appendChild(drawer);
+      toolsHost.appendChild(drawer);
     }
   }
 
@@ -297,7 +292,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     hint.style.fontSize = "12px";
     hint.style.color = "var(--text-muted)";
     hint.textContent = "Click tiles to rotate or paint · Right-click to toggle lock · Dashed border = toroidal wrap";
-    wrapper.appendChild(hint);
+    toolsHost.appendChild(hint);
   }
 
   stage.appendChild(wrapper);

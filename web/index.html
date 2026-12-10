@@ -49,19 +49,42 @@
             <span>Preset</span>
             <select id="preset-select"></select>
           </label>
-          <div id="dynamic-params" class="dynamic-params"></div>
           <button id="btn-clear" class="btn" title="Clear board/clues for manual setup">Clear</button>
           <button id="btn-reset" class="btn">Reset</button>
           <button id="btn-json" class="btn">JSON</button>
           <button id="btn-theme" class="btn">Theme: Chalk</button>
+          <button id="btn-panel-toggle" class="btn" title="Toggle Rules &amp; Setup Panel">Panel</button>
         </div>
       </header>
 
-      <!-- Swappable Stage -->
-      <main class="stage-wrap">
-        <div id="mode-pill" class="mode-tag edit">EDIT</div>
-        <div id="stage" class="stage"></div>
-      </main>
+      <!-- Workspace Body: Pure Stage + Docked Rules & Setup Panel -->
+      <div class="workspace-body">
+        <main class="stage-wrap">
+          <div id="mode-pill" class="mode-tag edit">EDIT</div>
+          <div id="stage" class="stage"></div>
+        </main>
+
+        <aside id="inspector-panel" class="inspector-panel" aria-label="Puzzle Rules and Setup">
+          <div class="inspector-header">
+            <span class="inspector-title">Rules &amp; Setup</span>
+            <button id="btn-panel-close" class="btn-icon-sm" title="Collapse panel">&times;</button>
+          </div>
+          <div class="inspector-scroll">
+            <section id="panel-rules-sec" class="inspector-section hidden">
+              <div class="inspector-sec-label">Rules &amp; Variants</div>
+              <div id="dynamic-params" class="panel-params"></div>
+            </section>
+            <section id="panel-tools-sec" class="inspector-section hidden">
+              <div class="inspector-sec-label">Board Tools</div>
+              <div id="panel-tools" class="panel-tools"></div>
+            </section>
+            <section id="panel-about-sec" class="inspector-section">
+              <div class="inspector-sec-label">About</div>
+              <p id="panel-desc" class="panel-desc"></p>
+            </section>
+          </div>
+        </aside>
+      </div>
 
       <!-- Transport & Timeline Bar -->
       <footer class="transport-bar">

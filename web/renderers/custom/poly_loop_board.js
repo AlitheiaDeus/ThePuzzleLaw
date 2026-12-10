@@ -140,8 +140,10 @@ function buildTilingJS(tiling, rows, cols) {
   };
 }
 
-export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null) {
+export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null, panelTools = null) {
   stage.innerHTML = "";
+  if (panelTools) panelTools.innerHTML = "";
+  const toolsHost = panelTools || stage;
   const tiling = renderState?.tiling || "hex";
   const rows = renderState?.rows || 3;
   const cols = renderState?.cols || 3;
@@ -214,7 +216,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     bar.appendChild(makeNum("Rows", rows, (nr) => onEdit(buildTilingJS(tiling, nr, cols))));
     bar.appendChild(makeNum("Cols", cols, (nc) => onEdit(buildTilingJS(tiling, rows, nc))));
 
-    stage.appendChild(bar);
+    toolsHost.appendChild(bar);
   }
 
   if (!vertices.length || !faces.length) return;

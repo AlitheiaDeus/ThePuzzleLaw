@@ -55,8 +55,10 @@ function resizeSlide(state, newRows, newCols) {
   return next;
 }
 
-export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null) {
+export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null, panelTools = null) {
   stage.innerHTML = "";
+  if (panelTools) panelTools.innerHTML = "";
+  const toolsHost = panelTools || stage;
   const cells = renderState?.cells || [];
   const rows = renderState?.rows || cells.length || 5;
   const cols = renderState?.cols || (cells[0]?.length || 5);
@@ -99,20 +101,13 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     const btnText = document.createElement("button");
     btnText.type = "button";
     btnText.className = "btn";
-    btnText.textContent = showTextDrawer ? "Hide Text Import" : "Text Import (b, ns, (s), [w])";
+    btnText.textContent = showTextDrawer ? "Hide Text Import" : "Text Import";
     btnText.addEventListener("click", () => {
       showTextDrawer = !showTextDrawer;
-      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition);
+      render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
     });
     bar.appendChild(btnText);
-
-    const btnClear = document.createElement("button");
-    btnClear.type = "button";
-    btnClear.className = "btn";
-    btnClear.textContent = "Clear";
-    btnClear.addEventListener("click", () => onEdit(makeEmptySlide(rows, cols, renderState)));
-    bar.appendChild(btnClear);
-    wrapper.appendChild(bar);
+    toolsHost.appendChild(bar);
 
     const palette = document.createElement("div");
     palette.style.display = "flex";
@@ -135,11 +130,11 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       }
       btn.addEventListener("click", () => {
         activeBrush = brush.id;
-        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition);
+        render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, panelTools);
       });
       palette.appendChild(btn);
     }
-    wrapper.appendChild(palette);
+    toolsHost.appendChild(palette);
 
     if (showTextDrawer) {
       const drawer = document.createElement("div");
@@ -178,7 +173,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
         }
       });
       drawer.appendChild(applyBtn);
-      wrapper.appendChild(drawer);
+      toolsHost.appendChild(drawer);
     }
   }
 
@@ -293,7 +288,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
     hint.style.fontSize = "12px";
     hint.style.color = "var(--text-muted)";
     hint.textContent = "Paint tiles or paste compact grid text · Right-click a pipe to lock it (no slide)";
-    wrapper.appendChild(hint);
+    toolsHost.appendChild(hint);
   }
 
   stage.appendChild(wrapper);

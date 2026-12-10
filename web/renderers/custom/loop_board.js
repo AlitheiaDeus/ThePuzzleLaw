@@ -18,8 +18,10 @@ function resize2D(mat, rows, cols, fillVal) {
   );
 }
 
-export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null) {
+export function render(stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed = null, transition = null, panelTools = null) {
   stage.innerHTML = "";
+  if (panelTools) panelTools.innerHTML = "";
+  const toolsHost = panelTools || stage;
   const clues = renderState?.cell_clues || [];
   const rows = renderState?.rows || renderState?.size || clues.length || 4;
   const cols = renderState?.cols || renderState?.size || clues[0]?.length || 4;
@@ -111,7 +113,7 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       bar.appendChild(kWrap);
     }
 
-    stage.appendChild(bar);
+    toolsHost.appendChild(bar);
   }
 
   const maxSpan = Math.max(rows, cols);

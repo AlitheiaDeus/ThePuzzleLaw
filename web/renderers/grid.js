@@ -134,8 +134,10 @@ function resizeMatrix(mat, rows, cols, fillVal) {
   return out;
 }
 
-export function renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition = null) {
+export function renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition = null, panelTools = null) {
   stage.innerHTML = "";
+  if (panelTools) panelTools.innerHTML = "";
+  const toolsHost = panelTools || stage;
   const board = renderState?.board;
   if (!Array.isArray(board) || board.length === 0) {
     stage.innerHTML = `<p style="color:var(--text-muted)">No board matrix in state.</p>`;
@@ -359,9 +361,9 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
         dimBar.appendChild(rowsCtrl.wrap);
         dimBar.appendChild(colsCtrl.wrap);
       }
-      stage.appendChild(dimBar);
+      toolsHost.appendChild(dimBar);
     } else if (Array.isArray(gm.size_layouts)) {
-      stage.appendChild(dimBar);
+      toolsHost.appendChild(dimBar);
     }
   }
 
@@ -375,7 +377,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
     btnPieces.textContent = "Edit Pieces";
     btnPieces.addEventListener("click", () => {
       editSubMode = "value";
-      renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+      renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
     });
 
     const btnZones = document.createElement("button");
@@ -383,7 +385,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
     btnZones.textContent = "Paint Zones";
     btnZones.addEventListener("click", () => {
       editSubMode = "zone";
-      renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+      renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
     });
 
     zBar.appendChild(btnPieces);
@@ -402,12 +404,12 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
         sw.title = `Zone ${z + 1}`;
         sw.addEventListener("click", () => {
           activeZoneBrush = z;
-          renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+          renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
         });
         zBar.appendChild(sw);
       }
     }
-    stage.appendChild(zBar);
+    toolsHost.appendChild(zBar);
   }
 
   // Clue Editing Toggle (Urjo)
@@ -420,7 +422,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
     btnVal.textContent = "Edit Colors";
     btnVal.addEventListener("click", () => {
       editSubMode = "value";
-      renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+      renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
     });
 
     const btnClue = document.createElement("button");
@@ -428,12 +430,12 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
     btnClue.textContent = "Edit Clues (0-8)";
     btnClue.addEventListener("click", () => {
       editSubMode = "clue";
-      renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+      renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
     });
 
     cBar.appendChild(btnVal);
     cBar.appendChild(btnClue);
-    stage.appendChild(cBar);
+    toolsHost.appendChild(cBar);
   }
 
   // Token Brush Bar (Block Escape)
@@ -454,11 +456,11 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
       btn.textContent = item.label;
       btn.addEventListener("click", () => {
         activeTokenBrush = item.token;
-        renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+        renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
       });
       tBar.appendChild(btn);
     }
-    stage.appendChild(tBar);
+    toolsHost.appendChild(tBar);
   }
 
   // Optional permutation toolbar (Swap Mode, Type Entry, Reset Order)
@@ -481,7 +483,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
     btnSwap.addEventListener("click", () => {
       permInputMode = "swap";
       permBuffer = "";
-      renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+      renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
     });
 
     const btnType = document.createElement("button");
@@ -493,7 +495,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
       permCursor = [0, 0];
       permBuffer = "";
       permFocusAfterRender = true;
-      renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+      renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
     });
 
     const btnResetOrder = document.createElement("button");
@@ -519,7 +521,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
       hint.textContent = `typing: ${permBuffer}_`;
       pBar.appendChild(hint);
     }
-    stage.appendChild(pBar);
+    toolsHost.appendChild(pBar);
   }
 
   // Setup toggle for Maze Navigator Edge Borders (Tile + Edge walls can coexist)
@@ -545,7 +547,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
       onEdit(next);
     });
     mBar.appendChild(btnEdges);
-    stage.appendChild(mBar);
+    toolsHost.appendChild(mBar);
   }
 
   // Optional brush toolbar for palette mode (Flood, Flow, Peg Solitaire)
@@ -596,7 +598,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
         btn.appendChild(document.createTextNode(brushLabels[String(v)]));
         btn.addEventListener("click", () => {
           activeBrush = v;
-          renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+          renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
         });
         bar.appendChild(btn);
       } else {
@@ -606,7 +608,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
         sw.title = `Value ${v}`;
         sw.addEventListener("click", () => {
           activeBrush = v;
-          renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+          renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
         });
         bar.appendChild(sw);
       }
@@ -649,7 +651,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
       bar.appendChild(colWrap);
     }
 
-    stage.appendChild(bar);
+    toolsHost.appendChild(bar);
   }
 
   const hlSet = new Set((highlights.cells || []).map(([r, c]) => `${r},${c}`));
@@ -704,7 +706,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
         if (num <= maxPerm) {
           permBuffer = candidate;
           permFocusAfterRender = true;
-          renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+          renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
         }
       } else if (e.key === "Enter" || e.key === " " || e.key === "Tab") {
         e.preventDefault();
@@ -714,26 +716,26 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
           commitPermValue(gm.empty_val ?? 0);
         } else {
           permFocusAfterRender = advancePermCursor(1);
-          renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+          renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
         }
       } else if (e.key === "Backspace") {
         e.preventDefault();
         if (permBuffer.length > 0) permBuffer = permBuffer.slice(0, -1);
         else advancePermCursor(-1);
         permFocusAfterRender = true;
-        renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+        renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
       } else if (e.key === "ArrowRight") {
         e.preventDefault(); permBuffer = ""; advancePermCursor(1); permFocusAfterRender = true;
-        renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+        renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
       } else if (e.key === "ArrowLeft") {
         e.preventDefault(); permBuffer = ""; advancePermCursor(-1); permFocusAfterRender = true;
-        renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+        renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
       } else if (e.key === "ArrowDown") {
         e.preventDefault(); permBuffer = ""; permCursor = [Math.min(rows - 1, permCursor[0] + 1), permCursor[1]]; permFocusAfterRender = true;
-        renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+        renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
       } else if (e.key === "ArrowUp") {
         e.preventDefault(); permBuffer = ""; permCursor = [Math.max(0, permCursor[0] - 1), permCursor[1]]; permFocusAfterRender = true;
-        renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+        renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
       }
     });
   }
@@ -951,10 +953,10 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
             cell.addEventListener("click", () => {
               if (!permSelected) {
                 permSelected = [r, c];
-                renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+                renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
               } else if (permSelected[0] === r && permSelected[1] === c) {
                 permSelected = null;
-                renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+                renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
               } else {
                 const [sr, sc] = permSelected;
                 permSelected = null;
@@ -968,7 +970,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
               permCursor = [r, c];
               permBuffer = "";
               permFocusAfterRender = true;
-              renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+              renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
             });
           }
         } else if (mode === "palette") {
@@ -1573,7 +1575,7 @@ export function renderGrid(stage, solver, renderState, highlights, editable, onE
           };
           inp.addEventListener("keydown", (e) => {
             if (e.key === "Enter") commit();
-            else if (e.key === "Escape") renderGrid(stage, solver, renderState, highlights, editable, onEdit);
+            else if (e.key === "Escape") renderGrid(stage, solver, renderState, highlights, editable, onEdit, transition, panelTools);
           });
           inp.addEventListener("blur", commit);
           chip.innerHTML = "";

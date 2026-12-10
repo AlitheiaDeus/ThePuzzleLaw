@@ -67,6 +67,14 @@ const els = {
   jsonTextarea: document.getElementById("json-textarea"),
   btnJsonApply: document.getElementById("btn-json-apply"),
   btnJsonClose: document.getElementById("btn-json-close"),
+  inspectorPanel: document.getElementById("inspector-panel"),
+  btnPanelToggle: document.getElementById("btn-panel-toggle"),
+  btnPanelClose: document.getElementById("btn-panel-close"),
+  panelRulesSec: document.getElementById("panel-rules-sec"),
+  panelToolsSec: document.getElementById("panel-tools-sec"),
+  panelTools: document.getElementById("panel-tools"),
+  panelAboutSec: document.getElementById("panel-about-sec"),
+  panelDesc: document.getElementById("panel-desc"),
 };
 
 function deepClone(obj) {
@@ -391,20 +399,24 @@ async function renderStage() {
   // Default to enabled before renderer runs; custom renderers can restrict via setSolveAllowed.
   els.btnSolve.disabled = false;
   els.btnSolve.title = "";
+  if (els.panelTools) els.panelTools.innerHTML = "";
 
   if (solver.renderer === "text") {
     renderText(els.stage, solver, renderState, editable, onEdit);
   } else if (solver.renderer === "stack") {
-    renderStack(els.stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition);
+    renderStack(els.stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, els.panelTools);
   } else if (solver.renderer === "custom" && solver.custom_view) {
     let mod = state.customRendererCache.get(solver.custom_view);
     if (!mod) {
       mod = await import(solver.custom_view);
       state.customRendererCache.set(solver.custom_view, mod);
     }
-    mod.render(els.stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition);
+    mod.render(els.stage, solver, renderState, highlights, editable, onEdit, setSolveAllowed, transition, els.panelTools);
   } else {
-    renderGrid(els.stage, solver, renderState, highlights, editable, onEdit, transition);
+    renderGrid(els.stage, solver, renderState, highlights, editable, onEdit, transition, els.panelTools);
+  }
+  if (els.panelToolsSec && els.panelTools) {
+    els.panelToolsSec.classList.toggle("hidden", els.panelTools.childElementCount === 0);
   }
   state.lastRenderedStepIdx = isPlaybackMode() ? state.stepIdx : null;
   state.lastStepTrigger = "none";
@@ -554,21 +566,29 @@ function extractPresetParams(solver, presetState) {
 function renderParams(solver, savedParams = null) {
   els.dynamicParams.innerHTML = "";
   state.params = {};
+  let visibleCount = 0;
 
   for (const p of solver.params || []) {
     if (p.type === "textarea") continue; // Handled inside JSON/custom or preset
+    visibleCount += 1;
     const initVal = savedParams && p.key in savedParams ? savedParams[p.key] : p.default;
     state.params[p.key] = initVal;
-    const wrap = document.createElement("label");
-    wrap.textContent = p.label + " ";
 
     if (p.type === "select") {
+      const wrap = document.createElement("label");
+      wrap.className = "param-field";
+      const lbl = document.createElement("span");
+      lbl.textContent = p.label;
+      wrap.appendChild(lbl);
+
       const sel = document.createElement("select");
       for (const opt of p.options || []) {
+        const val = typeof opt === "object" && opt !== null ? String(opt.value) : String(opt);
+        const text = typeof opt === "object" && opt !== null ? String(opt.label ?? opt.value) : String(opt);
         const o = document.createElement("option");
-        o.value = opt;
-        o.textContent = opt;
-        if (opt === initVal) o.selected = true;
+        o.value = val;
+        o.textContent = text;
+        if (val === String(initVal)) o.selected = true;
         sel.appendChild(o);
       }
       sel.addEventListener("change", () => {
@@ -590,28 +610,36 @@ function renderParams(solver, savedParams = null) {
               delete state.editState.h_walls;
               delete state.editState.v_walls;
             }
-            if (!isPlaybackMode()) renderStage();
           } else if (p.key === "geometry") {
             const movWrap = els.dynamicParams.querySelector('[data-param-key="movement"]');
             if (movWrap) {
               movWrap.style.display = sel.value === "Hexagonal (6-Way)" ? "none" : "";
             }
-            if (!isPlaybackMode()) renderStage();
-          } else if (p.key === "num_colors" && !isPlaybackMode()) {
-            renderStage();
           }
         }
         saveDraft();
+        if (!isPlaybackMode()) renderStage();
       });
       wrap.appendChild(sel);
       wrap.dataset.paramKey = p.key;
       if (solver.slug === "maze_navigator" && p.key === "movement" && state.params.geometry === "Hexagonal (6-Way)") {
         wrap.style.display = "none";
       }
+      els.dynamicParams.appendChild(wrap);
     } else if (p.type === "bool") {
+      const row = document.createElement("label");
+      row.className = "param-row";
+      row.dataset.paramKey = p.key;
+      const lbl = document.createElement("span");
+      lbl.textContent = p.label;
+
+      const sw = document.createElement("span");
+      sw.className = "param-switch";
       const cb = document.createElement("input");
       cb.type = "checkbox";
       cb.checked = Boolean(initVal);
+      const track = document.createElement("span");
+      track.className = "param-switch-track";
       cb.addEventListener("change", () => {
         state.params[p.key] = cb.checked;
         if (state.editState && typeof state.editState === "object") {
@@ -620,19 +648,29 @@ function renderParams(solver, savedParams = null) {
         saveDraft();
         if (!isPlaybackMode()) renderStage();
       });
-      wrap.appendChild(cb);
+      sw.append(cb, track);
+      row.append(lbl, sw);
+      els.dynamicParams.appendChild(row);
     } else {
+      const wrap = document.createElement("label");
+      wrap.className = "param-field";
+      wrap.dataset.paramKey = p.key;
+      const lbl = document.createElement("span");
+      lbl.textContent = p.label;
       const inp = document.createElement("input");
       inp.type = "text";
       inp.value = initVal ?? "";
-      inp.style.width = "100px";
       inp.addEventListener("input", () => {
         state.params[p.key] = inp.value;
         saveDraft();
       });
-      wrap.appendChild(inp);
+      wrap.append(lbl, inp);
+      els.dynamicParams.appendChild(wrap);
     }
-    els.dynamicParams.appendChild(wrap);
+  }
+
+  if (els.panelRulesSec) {
+    els.panelRulesSec.classList.toggle("hidden", visibleCount === 0);
   }
 }
 
@@ -684,6 +722,10 @@ function selectSolver(slug, pushUrl = true) {
   }
   els.solverTitle.textContent = solver.name;
   els.solverTitle.title = solver.description || "";
+  if (els.panelDesc) {
+    els.panelDesc.textContent = solver.description || "";
+    els.panelAboutSec?.classList.toggle("hidden", !solver.description);
+  }
 
   const presetNames = Object.keys(solver.presets || {});
   els.presetSelect.innerHTML = "";
@@ -903,6 +945,20 @@ function clearBoardState(solver, curState) {
   if (Array.isArray(next.col_clues)) {
     next.col_clues = next.col_clues.map(() => []);
   }
+  if (Array.isArray(next.cells)) {
+    const isNet = solver?.slug === "net_pipes";
+    next.cells = next.cells.map((row) =>
+      row.map(() =>
+        isNet
+          ? { mask: 5, role: "pipe", color: 0, locked: false }
+          : { mask: 0, role: "blank", locked: false }
+      )
+    );
+    next.lit = [];
+    if (isNet) {
+      next.cell_colors = next.cells.map((row) => row.map(() => 0));
+    }
+  }
   for (const key of ["text", "ciphertext", "morse", "input"]) {
     if (typeof next[key] === "string") next[key] = "";
   }
@@ -981,6 +1037,28 @@ function cycleTheme() {
 
 els.btnTheme.addEventListener("click", cycleTheme);
 els.btnThemeHub?.addEventListener("click", cycleTheme);
+
+const PANEL_OPEN_KEY = "tpl_panel_open";
+
+function setPanelOpen(open) {
+  if (!els.inspectorPanel) return;
+  els.inspectorPanel.classList.toggle("collapsed", !open);
+  if (els.btnPanelToggle) {
+    els.btnPanelToggle.classList.toggle("btn-solve", open);
+    els.btnPanelToggle.setAttribute("aria-expanded", String(open));
+  }
+  try {
+    localStorage.setItem(PANEL_OPEN_KEY, open ? "1" : "0");
+  } catch {
+    // Ignore
+  }
+}
+
+els.btnPanelToggle?.addEventListener("click", () => {
+  const isOpen = !els.inspectorPanel?.classList.contains("collapsed");
+  setPanelOpen(!isOpen);
+});
+els.btnPanelClose?.addEventListener("click", () => setPanelOpen(false));
 
 els.btnLogs.addEventListener("click", () => {
   els.logDrawer.classList.toggle("collapsed");
@@ -1069,6 +1147,9 @@ async function init() {
   const urlTheme = new URLSearchParams(window.location.search).get("theme");
   const savedTheme = localStorage.getItem("tpl_theme");
   applyTheme(urlTheme || savedTheme || "chalk");
+
+  const savedPanel = localStorage.getItem(PANEL_OPEN_KEY);
+  setPanelOpen(savedPanel !== "0");
 
   state.favorites = loadFavorites();
   const resp = await fetch("/api/solvers");
