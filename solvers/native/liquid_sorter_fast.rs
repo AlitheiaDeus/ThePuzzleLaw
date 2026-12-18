@@ -243,7 +243,7 @@ fn main() {
                 }
 
                 let amt = block.min(space);
-                if is_empty && amt == src_len && cap_j >= cap_i {
+                if is_empty && amt == src_len && cap_j == cap_i {
                     continue;
                 }
 

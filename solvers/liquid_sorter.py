@@ -429,7 +429,7 @@ def solve(
                     continue
                 if is_empty or dst[-1] == top:
                     amt = min(block, space)
-                    if is_empty and amt == len(src) and cap_j >= cap_i:
+                    if is_empty and amt == len(src) and cap_j == cap_i:
                         continue
                     nxt_list = [list(t) for t in cur_tubes]
                     poured = [nxt_list[i].pop() for _ in range(amt)]
