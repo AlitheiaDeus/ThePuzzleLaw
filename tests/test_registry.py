@@ -9,6 +9,7 @@ def test_all_solvers_discovered_and_valid():
         "block_escape",
         "chess_attack",
         "cipher_suite",
+        "conduit_slide",
         "flip",
         "flood",
         "flow",

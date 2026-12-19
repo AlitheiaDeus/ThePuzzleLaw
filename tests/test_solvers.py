@@ -1054,6 +1054,69 @@ def test_pipe_slide_variants_unsolvable_and_abort():
     assert [1, 1] not in res_p2["steps"][-1]["state"]["lit"]
 
 
+def test_conduit_slide_edges_and_abort():
+    entry = SOLVERS["conduit_slide"]
+
+    # 1. Cooperative abort stops immediately after start
+    preset = copy.deepcopy(SCENARIOS["conduit_slide"]["10x4 Default"])
+    steps = list(entry.solve(preset, {}, lambda: True))
+    assert len(steps) == 1 and steps[0]["type"] == "start"
+
+    # 2. Out-of-bounds block fails cleanly
+    oob_state = {
+        "width": 10,
+        "height": 4,
+        "sources": [[0, 1]],
+        "outputs": [[3, 0]],
+        "blocks": [{"w": 2, "h": 2, "x": 3, "y": 3, "kind": "N"}],
+    }
+    res_oob = run_solver_sync(entry, oob_state, {})
+    assert res_oob["ok"] is True
+    assert res_oob["steps"][-1]["type"] == "failed"
+
+    # 3. Unsolvable: insufficient conducting cells for outputs
+    unsolvable = {
+        "width": 4,
+        "height": 2,
+        "sources": [[0, 0]],
+        "outputs": [[2, 0], [3, 0]],
+        "blocks": [{"w": 1, "h": 1, "x": 0, "y": 0, "kind": "P"}],
+    }
+    res_u = run_solver_sync(entry, unsolvable, {})
+    assert res_u["ok"] is True
+    assert res_u["steps"][-1]["type"] == "failed"
+
+    # 4. Diagonal D block links opposite corners (top-left <-> bottom-right)
+    diag = copy.deepcopy(SCENARIOS["conduit_slide"]["4x3 Diagonal Link"])
+    res_d = run_solver_sync(entry, diag, {"search_mode": "bfs"})
+    assert res_d["ok"] is True
+    assert res_d["steps"][-1]["type"] == "solution"
+    assert [3, 2] in res_d["steps"][-1]["state"]["powered_outputs"]
+
+    # 5. Combo move rule counts any orthogonal path on a single block as 1 move
+    combo_state = {
+        "width": 4,
+        "height": 3,
+        "sources": [[0, 0]],
+        "outputs": [[3, 1]],
+        "blocks": [
+            {"w": 1, "h": 1, "x": 0, "y": 0, "kind": "P"},
+            {"w": 1, "h": 1, "x": 1, "y": 0, "kind": "P"},
+            {"w": 1, "h": 1, "x": 2, "y": 0, "kind": "P"},
+            {"w": 1, "h": 1, "x": 3, "y": 0, "kind": "P"},
+            {"w": 1, "h": 1, "x": 0, "y": 2, "kind": "P"},
+        ],
+    }
+    res_combo = run_solver_sync(entry, combo_state, {"search_mode": "bfs", "move_mode": "combo"})
+    assert res_combo["ok"] is True
+    assert res_combo["steps"][-1]["type"] == "solution"
+    assert len(res_combo["steps"]) - 1 == 1
+    assert len(res_combo["steps"][-1]["highlights"]["path"]) >= 3
+    res_straight = run_solver_sync(entry, combo_state, {"search_mode": "bfs", "move_mode": "straight"})
+    assert len(res_straight["steps"]) - 1 >= 2
+
+
+
 
 
 
