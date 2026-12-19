@@ -1116,6 +1116,46 @@ def test_conduit_slide_edges_and_abort():
     assert len(res_straight["steps"]) - 1 >= 2
 
 
+def test_track_slide_edges_and_abort():
+    entry = SOLVERS["track_slide"]
+
+    # 1. Cooperative abort stops immediately after start
+    preset = copy.deepcopy(SCENARIOS["track_slide"]["4x3 Stopper Bank"])
+    steps = list(entry.solve(preset, {}, lambda: True))
+    assert len(steps) == 1 and steps[0]["type"] == "start"
+
+    # 2. Disconnected track with no path fails cleanly
+    disconnected = {
+        "width": 3,
+        "height": 1,
+        "edges": [[0, 0, 1, 0]],  # (1,0)-(2,0) disconnected
+        "targets": [{"x": 2, "y": 0, "color": "B"}],
+        "pieces": [{"x": 0, "y": 0, "color": "B"}],
+    }
+    res_d = run_solver_sync(entry, disconnected, {"search_mode": "bfs"})
+    assert res_d["ok"] is True
+    assert res_d["steps"][-1]["type"] == "failed"
+
+    # 3. Not enough pieces for targets fails cleanly
+    short = {
+        "width": 3,
+        "height": 1,
+        "edges": [[0, 0, 1, 0], [1, 0, 2, 0]],
+        "targets": [{"x": 1, "y": 0, "color": "B"}, {"x": 2, "y": 0, "color": "B"}],
+        "pieces": [{"x": 0, "y": 0, "color": "B"}],
+    }
+    res_s = run_solver_sync(entry, short, {})
+    assert res_s["ok"] is True
+    assert res_s["steps"][-1]["type"] == "failed"
+
+    # 4. Gliding stops before another piece (stopper bank)
+    res_ok = run_solver_sync(entry, preset, {"search_mode": "bfs"})
+    assert res_ok["ok"] is True
+    assert res_ok["steps"][-1]["type"] == "solution"
+    assert res_ok["steps"][-1]["state"]["matched"] == 2
+
+
+
 
 
 
