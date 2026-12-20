@@ -765,15 +765,21 @@ def solve(
     solved_key = None
     last_report = time.monotonic()
 
+    prune_dead_t = (not portal_masks) and t_unchained and bool(dist_map)
+
     if search_mode in ("astar", "wastar", "greedy"):
+        is_greedy = search_mode == "greedy"
         h_weight = 3 if search_mode == "wastar" else 1
         g_score: Dict[Any, int] = {init_key: 0}
         tie = 0
-        heap: List[Tuple[int, int, int, Any]] = [(heuristic(init_masks) * h_weight, 0, tie, init_key)]
+        h0 = heuristic(init_masks)
+        f0 = h0 if is_greedy else h0 * h_weight
+        heap: List[Tuple[int, int, int, int, Any]] = [(f0, h0, 0, tie, init_key)]
         while heap:
             if should_abort():
                 return
-            _, cur_g, _, cur_key = heapq.heappop(heap)
+            _, _, tie_g, _, cur_key = heapq.heappop(heap)
+            cur_g = tie_g if is_greedy else -tie_g
             if cur_g > g_score.get(cur_key, 10**9):
                 continue
             cur_canon, cur_pending = cur_key
@@ -791,14 +797,17 @@ def solve(
                 }
             nxt_g = cur_g + 1
             for nxt_key, move_code in gen_moves(cur_masks, cur_pending):
+                lsb = nxt_key[0][t_canon_idx] & -nxt_key[0][t_canon_idx]
+                t_idx = lsb.bit_length() - 1
+                if prune_dead_t and t_idx not in dist_map:
+                    continue
                 if nxt_key not in g_score or nxt_g < g_score[nxt_key]:
                     g_score[nxt_key] = nxt_g
                     parent[nxt_key] = (cur_key, move_code)
                     tie += 1
-                    lsb = nxt_key[0][t_canon_idx] & -nxt_key[0][t_canon_idx]
-                    h = dist_map.get(lsb.bit_length() - 1, 0)
-                    f = h if search_mode == "greedy" else nxt_g + h * h_weight
-                    heapq.heappush(heap, (f, nxt_g, tie, nxt_key))
+                    h = dist_map.get(t_idx, 0)
+                    f = h if is_greedy else nxt_g + h * h_weight
+                    heapq.heappush(heap, (f, h, nxt_g if is_greedy else -nxt_g, tie, nxt_key))
     else:
         queue = deque([(init_key, 0)])
         while queue:
@@ -820,6 +829,10 @@ def solve(
                 }
             nxt_depth = cur_depth + 1
             for nxt_key, move_code in gen_moves(cur_masks, cur_pending):
+                if prune_dead_t:
+                    lsb = nxt_key[0][t_canon_idx] & -nxt_key[0][t_canon_idx]
+                    if (lsb.bit_length() - 1) not in dist_map:
+                        continue
                 if nxt_key not in parent:
                     parent[nxt_key] = (cur_key, move_code)
                     queue.append((nxt_key, nxt_depth))
