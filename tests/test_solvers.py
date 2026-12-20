@@ -1155,6 +1155,42 @@ def test_track_slide_edges_and_abort():
     assert res_ok["steps"][-1]["state"]["matched"] == 2
 
 
+def test_ring_swap_edge_cases():
+    entry = SOLVERS["ring_swap"]
+
+    # 1. Cooperative abort stops immediately after start
+    preset = copy.deepcopy(SCENARIOS["ring_swap"]["4-6-4 Animal Rings"])
+    steps = list(entry.solve(preset, {}, lambda: True))
+    assert len(steps) == 1 and steps[0]["type"] == "start"
+
+    # 2. Odd-parity swap fails cleanly with parity diagnostic
+    odd_state = copy.deepcopy(preset)
+    odd_state["slots"][0]["piece"], odd_state["slots"][1]["piece"] = (
+        odd_state["slots"][1]["piece"],
+        odd_state["slots"][0]["piece"],
+    )
+    res_odd = run_solver_sync(entry, odd_state, {"swap_rule": "non_adjacent", "rotate_dir": "cw"})
+    assert res_odd["ok"] is True
+    assert res_odd["steps"][-1]["type"] == "failed"
+    assert "parity" in res_odd["steps"][-1]["desc"].lower()
+
+    # 3. Mismatched piece/target multiset fails cleanly
+    bad_state = copy.deepcopy(preset)
+    bad_state["slots"][0]["piece"] = "dolphin"
+    res_bad = run_solver_sync(entry, bad_state, {})
+    assert res_bad["ok"] is True
+    assert res_bad["steps"][-1]["type"] == "failed"
+
+    # 4. Already-solved board completes in 0 moves
+    solved_state = copy.deepcopy(preset)
+    for slot in solved_state["slots"]:
+        slot["piece"] = slot["target"]
+    res_done = run_solver_sync(entry, solved_state, {})
+    assert res_done["ok"] is True
+    assert res_done["steps"][-1]["type"] == "solution"
+    assert res_done["steps"][-1]["stats"]["moves"] == 0
+
+
 
 
 

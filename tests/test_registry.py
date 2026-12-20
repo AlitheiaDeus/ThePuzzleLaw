@@ -24,6 +24,7 @@ def test_all_solvers_discovered_and_valid():
         "pipe_slide",
         "poly_slitherlink",
         "polyomino_dlx",
+        "ring_swap",
         "rubiks_cube",
         "sliding_tile",
         "sudoku",
