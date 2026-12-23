@@ -18,15 +18,28 @@ const SHAPE_TOOLS = [
   { id: "corner", label: "┗ Corner", mask: N | E, role: "pipe" },
   { id: "tee", label: "┣ Tee", mask: N | E | S, role: "pipe" },
   { id: "cross", label: "╋ Cross", mask: N | E | S | W, role: "pipe" },
+  { id: "bridge", label: "╉ Bridge", mask: N | E | S | W, role: "bridge" },
   { id: "source", label: "◉ Source", mask: null, role: "source" },
   { id: "bulb", label: "◎ Bulb", mask: null, role: "bulb" },
-  { id: "hazard", label: "⚠ Hazard", mask: 0, role: "hazard" },
+  { id: "hazard", label: "⚠ Hazard", mask: null, role: "hazard" },
   { id: "wall", label: "✕ Wall", mask: 0, role: "wall" },
 ];
 
 let activeTool = "line";
 let activeColor = 0; // 0 = neutral, 1..4 = color channel
 let showTextDrawer = false;
+
+function isSameRotationFamily(a, b) {
+  const m1 = (a || 0) & 15;
+  const m2 = (b || 0) & 15;
+  if (!m1 || !m2) return false;
+  let cur = m1;
+  for (let i = 0; i < 4; i++) {
+    if (cur === m2) return true;
+    cur = rotateMaskCW(cur, 1);
+  }
+  return false;
+}
 
 function makeEmptyNet(rows, cols, base) {
   return {
@@ -229,10 +242,26 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
       const wrapEdges = wrap
         ? { n: r === 0, s: r === rows - 1, w: c === 0, e: c === cols - 1 }
         : {};
-      tile.innerHTML = renderPipeCellSvg(cell, { litColor: litCol, isLit, wrapEdges });
+      const lockByRule =
+        cell.role === "bridge" ||
+        (Boolean(renderState?.lock_terminals) &&
+          ["source", "bulb", "hazard"].includes(cell.role));
+      const displayCell = lockByRule ? { ...cell, locked: true } : cell;
+      tile.innerHTML = renderPipeCellSvg(displayCell, { litColor: litCol, isLit, wrapEdges });
 
       if (editable) {
-        tile.title = "Click to apply tool · Right-click to erase · Shift+Click or 🔒 to lock";
+        tile.title = "Click to apply (click again to rotate) · Wheel to rotate · Right-click to erase · Shift+Click to lock";
+        tile.addEventListener("wheel", (ev) => {
+          ev.preventDefault();
+          const next = cloneState(renderState);
+          const target = next.cells[r][c];
+          if (!["wall", "hole", "bridge"].includes(target.role) && target.mask) {
+            target.mask = rotateMaskCW(target.mask, ev.deltaY > 0 ? 1 : 3);
+            next.lit = [];
+            next.cell_colors = Array.from({ length: rows }, () => Array(cols).fill(0));
+            onEdit(next);
+          }
+        }, { passive: false });
         tile.addEventListener("click", (ev) => {
           const next = cloneState(renderState);
           const target = next.cells[r][c];
@@ -244,20 +273,32 @@ export function render(stage, solver, renderState, highlights, editable, onEdit,
           const tool = SHAPE_TOOLS.find((t) => t.id === activeTool);
           if (!tool) return;
           if (tool.id === "rotate") {
-            if (!["wall", "hole", "hazard"].includes(target.role) && target.mask) {
+            if (!["wall", "hole", "bridge"].includes(target.role) && target.mask) {
               target.mask = rotateMaskCW(target.mask, 1);
             }
           } else if (tool.id === "lock") {
             target.locked = !target.locked;
-          } else if (tool.id === "source" || tool.id === "bulb") {
-            target.role = target.role === tool.role ? "pipe" : tool.role;
-            target.color = target.role === "pipe" ? 0 : activeColor;
-            if (!target.mask) target.mask = N;
+          } else if (tool.id === "source" || tool.id === "bulb" || tool.id === "hazard") {
+            if (target.role === tool.role && target.mask) {
+              target.mask = rotateMaskCW(target.mask, 1);
+            } else {
+              target.role = tool.role;
+              target.color = tool.role === "hazard" ? 0 : activeColor;
+              if (!target.mask) target.mask = N;
+            }
+            target.locked = false;
+          } else if (
+            tool.mask &&
+            !["wall", "hole", "bridge"].includes(tool.role) &&
+            target.role === tool.role &&
+            isSameRotationFamily(target.mask, tool.mask)
+          ) {
+            target.mask = rotateMaskCW(target.mask, 1);
           } else {
             target.role = tool.role;
             target.mask = tool.mask;
             target.color = 0;
-            target.locked = ["wall", "hole", "hazard"].includes(tool.role);
+            target.locked = ["wall", "hole", "hazard", "bridge"].includes(tool.role);
           }
           next.lit = [];
           next.cell_colors = Array.from({ length: rows }, () => Array(cols).fill(0));

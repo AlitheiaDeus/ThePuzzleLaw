@@ -625,6 +625,30 @@ function renderParams(solver, savedParams = null) {
         state.params[p.key] = sel.value;
         if (state.editState && typeof state.editState === "object") {
           state.editState[p.key] = sel.value;
+        }
+        if (p.presets && typeof p.presets === "object" && p.presets[sel.value]) {
+          for (const [k, v] of Object.entries(p.presets[sel.value])) {
+            state.params[k] = v;
+            if (state.editState && typeof state.editState === "object") {
+              state.editState[k] = v;
+            }
+            const targetWrap = els.dynamicParams.querySelector(`[data-param-key="${k}"]`);
+            if (!targetWrap) continue;
+            const cb = targetWrap.querySelector('input[type="checkbox"]');
+            if (cb) {
+              cb.checked = Boolean(v);
+              continue;
+            }
+            const otherSel = targetWrap.querySelector("select");
+            if (otherSel) {
+              otherSel.value = String(v);
+              continue;
+            }
+            const inp = targetWrap.querySelector("input");
+            if (inp) inp.value = String(v);
+          }
+        }
+        if (state.editState && typeof state.editState === "object") {
           if (p.key === "maze_type") {
             const b = state.editState.board;
             const rows = Array.isArray(b) ? b.length : 0;

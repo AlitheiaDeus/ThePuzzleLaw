@@ -89,13 +89,24 @@ export function renderPipeCellSvg(cell, opts = {}) {
       </svg>`;
   }
 
-  if (role === "hazard") {
+  if (role === "hazard" && mask === 0) {
     return `
       <svg viewBox="0 0 64 64" width="100%" height="100%" aria-hidden="true">
         <rect x="6" y="6" width="52" height="52" rx="7" fill="var(--accent-hot)" opacity="0.18" stroke="var(--accent-hot)" stroke-width="2"/>
         <path d="M32 17 L48 45 L16 45 Z" fill="none" stroke="var(--accent-hot)" stroke-width="2.6" stroke-linejoin="round"/>
         <line x1="32" y1="27" x2="32" y2="36" stroke="var(--accent-hot)" stroke-width="2.6" stroke-linecap="round"/>
         <circle cx="32" cy="40.5" r="1.7" fill="var(--accent-hot)"/>
+      </svg>`;
+  }
+
+  if (role === "bridge") {
+    const col = isLit ? channelColor(litColor || cellColor || 1) : "var(--text-muted)";
+    const op = isLit ? "1" : "0.62";
+    return `
+      <svg viewBox="0 0 64 64" width="100%" height="100%" aria-hidden="true">
+        <line x1="0" y1="32" x2="64" y2="32" stroke="${col}" stroke-width="10" stroke-linecap="butt" opacity="${op}"/>
+        <rect x="23" y="0" width="18" height="64" fill="var(--bg-main)" opacity="0.9"/>
+        <line x1="32" y1="0" x2="32" y2="64" stroke="${col}" stroke-width="10" stroke-linecap="butt" opacity="${op}"/>
       </svg>`;
   }
 
@@ -139,6 +150,11 @@ export function renderPipeCellSvg(cell, opts = {}) {
     hubSvg = `
       <circle cx="32" cy="32" r="10.5" fill="${isLit ? bulbCol : "var(--bg-panel)"}" stroke="${bulbCol}" stroke-width="2.6"/>
       <circle cx="32" cy="32" r="4" fill="${isLit ? "var(--bg-main)" : bulbCol}" opacity="${isLit ? "0.85" : "0.4"}"/>`;
+  } else if (role === "hazard") {
+    hubSvg = `
+      <path d="M32 18 L47 44 L17 44 Z" fill="var(--bg-panel)" stroke="var(--accent-hot)" stroke-width="2.8" stroke-linejoin="round"/>
+      <line x1="32" y1="27" x2="32" y2="35.5" stroke="var(--accent-hot)" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="32" cy="40" r="1.6" fill="var(--accent-hot)"/>`;
   } else if (mask !== 0) {
     hubSvg = `<circle cx="32" cy="32" r="6" fill="${activeStroke}" opacity="${pipeOpacity}"/>`;
   }
@@ -257,7 +273,7 @@ export function formatPipeGridText(state) {
           const m = maskToStr(cell?.mask || 0);
           const lockSuffix = cell?.locked && role === "pipe" ? "!" : "";
           if (role === "blank" || role === "hole") return "b";
-          if (role === "hazard") return "X";
+          if (role === "hazard") return m ? `X(${m})` : "X";
           if (role === "wall") return "#";
           if (role === "start" || role === "source") return `(${m || "s"})${cell?.locked && role === "source" ? "!" : ""}`;
           if (role === "end" || role === "bulb") return `[${m || "w"}]${cell?.locked && role === "bulb" ? "!" : ""}`;

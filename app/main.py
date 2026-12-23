@@ -88,6 +88,15 @@ def serve_favicon() -> FileResponse:
     return FileResponse(icon_path, media_type="image/svg+xml")
 
 
+@app.middleware("http")
+async def disable_static_cache(request, call_next):
+    response = await call_next(request)
+    path = request.url.path.lower()
+    if path == "/" or path.endswith((".js", ".css", ".html")):
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 if WEB_DIR.exists():
     app.mount("/", StaticFiles(directory=str(WEB_DIR), html=True), name="web")
 
