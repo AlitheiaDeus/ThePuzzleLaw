@@ -1,5 +1,6 @@
 """Smooshed / Unspaced & Standard Morse Code Decoder.
-Ported from Snippets To Integrate/ascii_morse (normalizer, alphabets, trie dictionary, beam search).
+Full port of ascii_morse (normalizer, 5 alphabets, 7 languages with transliteration,
+trie dictionary, beam search, exhaustive DFS, 4-way signal transforms, symmetric chops).
 """
 
 from __future__ import annotations
@@ -12,6 +13,10 @@ from typing import Any, Callable, Dict, Generator, List, Optional, Set, Tuple
 
 DATA_DIR = Path(__file__).resolve().parent / "data" / "morse"
 
+# ----------------------------------------------------------------------
+# 1. Morse Alphabets
+# ----------------------------------------------------------------------
+
 ITU_MORSE: Dict[str, str] = {
     "A": ".-", "B": "-...", "C": "-.-.", "D": "-..", "E": ".", "F": "..-.",
     "G": "--.", "H": "....", "I": "..", "J": ".---", "K": "-.-", "L": ".-..",
@@ -20,16 +25,169 @@ ITU_MORSE: Dict[str, str] = {
     "Y": "-.--", "Z": "--..",
     "0": "-----", "1": ".----", "2": "..---", "3": "...--", "4": "....-",
     "5": ".....", "6": "-....", "7": "--...", "8": "---..", "9": "----.",
+    ".": ".-.-.-", ",": "--..--", "?": "..--..", "'": ".----.",
+    "!": "-.-.--", "/": "-..-.", "(": "-.--.", ")": "-.--.-",
+    "&": ".-...", ":": "---...", ";": "-.-.-.", "=": "-...-",
+    "+": ".-.-.", "-": "-....-", "_": "..--.-", '"': ".-..-.",
+    "$": "...-..-", "@": ".--.-.",
+}
+
+CONTINENTAL_EXTENSIONS: Dict[str, str] = {
+    "Ä": ".-.-", "À": ".--.-", "Å": ".--.-", "É": "..-..",
+    "È": ".-..-", "Ë": "..-..", "Ê": "-..-", "Ö": "---.",
+    "Ü": "..--", "ß": "...--..", "Ñ": "--.--", "Ç": "-.-..",
+    "CH": "----", "Š": "----", "Ø": "---.",
+}
+
+AMERICAN_MORSE: Dict[str, str] = {
+    "A": ".-", "B": "-...", "C": ".. .", "D": "-..",
+    "E": ".", "F": ".-.", "G": "--.", "H": "....",
+    "I": "..", "J": "-.-.", "K": "-.-", "L": "---",
+    "M": "--", "N": "-.", "O": ". .", "P": ".....",
+    "Q": "..-.", "R": ". ..", "S": "...", "T": "-",
+    "U": "..-", "V": "...-", "W": ".--", "X": ".-..",
+    "Y": ".. ..", "Z": "... .", "&": ". ...",
+    "0": "----", "1": ".--.", "2": "..-..", "3": "...-.",
+    "4": "....-", "5": "---", "6": "......", "7": "--..",
+    "8": "-....", "9": "-..-",
+}
+
+CYRILLIC_MORSE: Dict[str, str] = {
+    "А": ".-", "Б": "-...", "В": ".--", "Г": "--.",
+    "Д": "-..", "Е": ".", "Ж": "...-", "З": "--..",
+    "И": "..", "Й": ".---", "К": "-.-", "Л": ".-..",
+    "М": "--", "Н": "-.", "О": "---", "П": ".--.",
+    "Р": ".-.", "С": "...", "Т": "-", "У": "..-",
+    "Ф": "..-.", "Х": "....", "Ц": "-.-.", "Ч": "---.",
+    "Ш": "----", "Щ": "--.-", "Ъ": "--.--", "Ы": "-.--",
+    "Ь": "-..-", "Э": "..-..", "Ю": "..--", "Я": ".-.-",
+}
+
+WABUN_MORSE: Dict[str, str] = {
+    "イ": ".-", "ロ": ".-.-", "ハ": "-...", "ニ": "-.-.",
+    "ホ": "-..", "ヘ": ".", "ト": "..-..", "チ": "..-.",
+    "リ": "--.", "ヌ": "....", "ル": "-.--.", "ヲ": ".---",
+    "ワ": "-.-", "カ": ".-..", "ヨ": "--", "タ": "-.",
+    "レ": "---", "ソ": "---.", "ツ": ".--.", "ネ": "--.-",
+    "ナ": ".-.", "ラ": "...", "ム": "-", "ウ": "..-",
+    "ヰ": ".-..-", "ノ": "..--", "オ": ".-...", "ク": "...-",
+    "ヤ": ".--", "マ": "-..-", "ケ": "-.--", "フ": "--..",
+    "コ": "----", "エ": "-.---", "テ": ".-.--", "ア": "--.--",
+    "サ": "-.-.-", "キ": "-.-..", "ユ": "-..--", "メ": "-...-",
+    "ミ": "..-.-", "シ": "--.-.", "ヱ": ".--..", "ヒ": "--..-",
+    "モ": "-..-.", "セ": ".---.", "ス": "---.-", "ン": ".-.-.",
+    "゛": "..", "゜": "..-..",
+}
+
+ALPHABETS: Dict[str, Dict[str, str]] = {
+    "itu": ITU_MORSE,
+    "continental": {**ITU_MORSE, **CONTINENTAL_EXTENSIONS},
+    "american": AMERICAN_MORSE,
+    "cyrillic": CYRILLIC_MORSE,
+    "wabun": WABUN_MORSE,
+}
+
+# ----------------------------------------------------------------------
+# 2. Languages, Transliteration & Supplemental Words
+# ----------------------------------------------------------------------
+
+CYRILLIC_TO_LATIN: Dict[str, str] = {
+    "А": "A", "Б": "B", "В": "V", "Г": "G", "Д": "D", "Е": "E", "Ж": "ZH", "З": "Z",
+    "И": "I", "Й": "Y", "К": "K", "Л": "L", "М": "M", "Н": "N", "О": "O", "П": "P",
+    "Р": "R", "С": "S", "Т": "T", "У": "U", "Ф": "F", "Х": "KH", "Ц": "TS", "Ч": "CH",
+    "Ш": "SH", "Щ": "SHCH", "Ъ": "", "Ы": "Y", "Ь": "", "Э": "E", "Ю": "YU", "Я": "YA",
+}
+
+KATAKANA_TO_ROMAJI: Dict[str, str] = {
+    "イ": "I", "ロ": "RO", "ハ": "HA", "ニ": "NI", "ホ": "HO", "ヘ": "HE", "ト": "TO",
+    "チ": "CHI", "リ": "RI", "ヌ": "NU", "ル": "RU", "ヲ": "WO", "ワ": "WA", "カ": "KA",
+    "ヨ": "YO", "タ": "TA", "レ": "RE", "ソ": "SO", "ツ": "TSU", "ネ": "NE", "ナ": "NA",
+    "ラ": "RA", "ム": "MU", "ウ": "U", "ヰ": "WI", "ノ": "NO", "オ": "O", "ク": "KU",
+    "ヤ": "YA", "マ": "MA", "ケ": "KE", "フ": "FU", "コ": "KO", "エ": "E", "テ": "TE",
+    "ア": "A", "サ": "SA", "キ": "KI", "ユ": "YU", "メ": "ME", "ミ": "MI", "シ": "SHI",
+    "ヱ": "WE", "ヒ": "HI", "モ": "MO", "セ": "SE", "ス": "SU", "ン": "N",
+    "゛": '"', "゜": "°",
+}
+
+LANGUAGE_CONFIGS: Dict[str, Dict[str, Any]] = {
+    "en": {
+        "name": "English",
+        "default_alphabet": "itu",
+        "freq_file": "english_words_freq.txt",
+        "enable_file": "enable1.txt",
+        "single_letters": {"A", "I"},
+        "accents": {},
+    },
+    "es": {
+        "name": "Spanish",
+        "default_alphabet": "continental",
+        "freq_file": "es_freq.txt",
+        "enable_file": None,
+        "single_letters": {"A", "Y", "O", "E", "U"},
+        "accents": {"Á": "A", "É": "E", "Í": "I", "Ó": "O", "Ú": "U", "Ü": "U"},
+    },
+    "fr": {
+        "name": "French",
+        "default_alphabet": "continental",
+        "freq_file": "fr_freq.txt",
+        "enable_file": None,
+        "single_letters": {"A", "Y", "O"},
+        "accents": {"À": "A", "Â": "A", "È": "E", "Ê": "E", "Ë": "E", "Î": "I", "Ï": "I", "Ô": "O", "Ù": "U", "Û": "U"},
+    },
+    "de": {
+        "name": "German",
+        "default_alphabet": "continental",
+        "freq_file": "de_freq.txt",
+        "enable_file": None,
+        "single_letters": set(),
+        "accents": {"Ä": "AE", "Ö": "OE", "Ü": "UE", "ß": "SS"},
+    },
+    "ru": {
+        "name": "Russian Cyrillic",
+        "default_alphabet": "cyrillic",
+        "freq_file": "ru_freq.txt",
+        "enable_file": None,
+        "single_letters": {"Я", "И", "В", "С", "К", "О", "У", "А"},
+        "accents": {},
+    },
+    "it": {
+        "name": "Italian",
+        "default_alphabet": "continental",
+        "freq_file": "it_freq.txt",
+        "enable_file": None,
+        "single_letters": {"A", "E", "I", "O"},
+        "accents": {"À": "A", "È": "E", "É": "E", "Ì": "I", "Ò": "O", "Ù": "U"},
+    },
+    "ja": {
+        "name": "Japanese Wabun",
+        "default_alphabet": "wabun",
+        "freq_file": None,
+        "enable_file": None,
+        "single_letters": set(),
+        "accents": {},
+    },
 }
 
 SUPPLEMENTAL_WORDS: Dict[str, float] = {
     "SOS": 8.5, "HELP": 8.5, "MAYDAY": 8.0, "CQ": 7.5, "ROGER": 7.5,
-    "OVER": 8.0, "OUT": 8.0, "I": 9.5, "A": 9.5, "REDDIT": 8.0,
-    "PUZZLE": 8.0, "CIPHER": 7.5, "SECRET": 8.0, "MESSAGE": 8.0,
-    "CODE": 8.5, "MORSE": 8.5, "DECODE": 7.5, "TEST": 8.0,
-    "HELLO": 8.5, "WORLD": 8.5, "PLEASE": 8.5, "THANKS": 8.0,
-    "THE": 9.5, "LAW": 8.0,
+    "WILCO": 7.0, "OVER": 8.0, "OUT": 8.0, "QSL": 6.5, "QTH": 6.5,
+    "CW": 6.5, "73": 7.0, "88": 6.5, "I": 9.5, "A": 9.5,
+    "REDDIT": 8.0, "PIKACHU": 9.0, "PUZZLE": 7.5, "CIPHER": 7.5,
+    "SECRET": 8.0, "MESSAGE": 8.0, "FLAG": 7.5, "CTF": 7.0,
+    "CODE": 8.5, "MORSE": 8.5, "DECODE": 7.5, "ENCODE": 7.0,
+    "TEST": 8.0, "HELLO": 8.5, "WORLD": 8.5, "PLEASE": 8.5,
+    "THANKS": 8.0, "THE": 9.5, "LAW": 8.0,
 }
+
+JAPANESE_WABUN_WORDS: List[Tuple[str, float]] = [
+    ("アイ", -3.0), ("スシ", -3.2), ("サケ", -3.5), ("ネコ", -3.5),
+    ("イヌ", -3.5), ("ミズ", -3.2), ("ソラ", -3.5), ("ハナ", -3.5),
+    ("ツキ", -3.5), ("ホシ", -3.5), ("ユキ", -3.6), ("カゼ", -3.5),
+    ("ヒカリ", -3.8), ("トモ", -3.6), ("ココロ", -3.5), ("ウミ", -3.6),
+    ("ヤマ", -3.6), ("カワ", -3.6), ("モリ", -3.6), ("ヒト", -3.0),
+    ("オトコ", -3.4), ("オンナ", -3.4), ("コドモ", -3.5), ("センセイ", -3.6),
+    ("アリガトウ", -3.8), ("サヨナラ", -3.9), ("コンニチハ", -3.8),
+]
 
 KNOWN_DOTS = {".", "·", "•", "●", "○", "*", "0", "O", "o", "x", "X"}
 KNOWN_DASHES = {"-", "_", "—", "–", "―", "−", "1", "=", "~"}
@@ -39,7 +197,7 @@ META: Dict[str, Any] = {
     "name": "Morse Decoder",
     "category": "Cipher",
     "renderer": "text",
-    "description": "Decodes spaced Morse, phonetic dit/dah, binary 0/1, and unspaced/smooshed Morse streams via Trie beam search.",
+    "description": "Decodes spaced Morse, phonetic dit/dah, binary 0/1, and unspaced/smooshed Morse streams via Trie beam search or exhaustive DFS with 4-way transforms and symmetric chops.",
     "initial_state": {
         "text": "",
     },
@@ -51,6 +209,7 @@ META: Dict[str, Any] = {
             "default": "Smooshed Word Beam Search",
             "options": [
                 "Smooshed Word Beam Search",
+                "Smooshed Exhaustive DFS",
                 "Spaced Morse Decode",
                 "Encode to Morse",
             ],
@@ -60,10 +219,77 @@ META: Dict[str, Any] = {
             "label": "Lexicon Language",
             "type": "select",
             "default": "en",
-            "options": ["en", "es", "fr", "de", "it", "ru"],
+            "options": ["en", "es", "fr", "de", "it", "ru", "ja"],
+        },
+        {
+            "key": "alphabet",
+            "label": "Morse Alphabet",
+            "type": "select",
+            "default": "auto",
+            "options": ["auto", "itu", "continental", "american", "cyrillic", "wabun"],
+        },
+        {
+            "key": "all_transforms",
+            "label": "All 4 Transforms (Std/Inv/Rev/Inv+Rev)",
+            "type": "bool",
+            "default": True,
+        },
+        {
+            "key": "chops",
+            "label": "Symmetric Bookend Chops",
+            "type": "bool",
+            "default": False,
+        },
+        {
+            "key": "beam_width",
+            "label": "Beam Width",
+            "type": "text",
+            "default": "500",
+        },
+        {
+            "key": "max_permutations",
+            "label": "Max Permutations",
+            "type": "text",
+            "default": "1000",
+        },
+        {
+            "key": "min_word_len",
+            "label": "Min Word Length",
+            "type": "text",
+            "default": "1",
+        },
+        {
+            "key": "allow_single_letters",
+            "label": "Allow All Single Letters",
+            "type": "bool",
+            "default": False,
         },
     ],
 }
+
+
+def _parse_int(val: Any, default: int, minimum: int = 0, maximum: int = 50000) -> int:
+    try:
+        parsed = int(str(val).strip())
+    except (TypeError, ValueError):
+        return default
+    return max(minimum, min(maximum, parsed))
+
+
+def _transliterate_word(word: str, lang: str) -> str:
+    if lang == "ru":
+        return "".join(CYRILLIC_TO_LATIN.get(ch, ch) for ch in word.upper())
+    if lang == "ja":
+        return "".join(KATAKANA_TO_ROMAJI.get(ch, ch) for ch in word)
+    return word
+
+
+def _format_words(words: List[str], lang: str) -> str:
+    base = " ".join(words)
+    if lang in ("ru", "ja"):
+        trans = " ".join(_transliterate_word(w, lang) for w in words)
+        return f"{base} [{trans}]"
+    return base
 
 
 def _normalize_stream(raw_text: str, strip_spaces: bool = True) -> str:
@@ -71,7 +297,7 @@ def _normalize_stream(raw_text: str, strip_spaces: bool = True) -> str:
     if not text:
         return ""
     lower = text.lower()
-    if any(tok in lower for tok in ("dit", "dah")):
+    if any(tok in lower for tok in ("dit", "dah", "di", "da")):
         tokens = re.findall(r"\b(dits?|dih|dahs?|da|di)\b", lower)
         if tokens:
             return "".join("." if t in ("dit", "dits", "dih", "di") else "-" for t in tokens)
@@ -98,8 +324,33 @@ def _normalize_stream(raw_text: str, strip_spaces: bool = True) -> str:
         elif ch in KNOWN_DASHES:
             out.append("-")
         elif not strip_spaces and ch in (" ", "/", "|"):
-            out.append(ch)
+            out.append(" ")
     return "".join(out)
+
+
+def _get_all_signal_variants(stream: str) -> List[Tuple[str, str]]:
+    inv = stream.translate(str.maketrans({".": "-", "-": "."}))
+    rev = stream[::-1]
+    inv_rev = inv[::-1]
+    variants: List[Tuple[str, str]] = [("Standard", stream)]
+    seen = {stream}
+    for label, variant in (
+        ("Inverted (Dits <-> Dahs)", inv),
+        ("Reversed (Right-to-Left)", rev),
+        ("Inverted + Reversed", inv_rev),
+    ):
+        if variant not in seen:
+            seen.add(variant)
+            variants.append((label, variant))
+    return variants
+
+
+def _compute_symmetric_chops(stream: str) -> List[Tuple[int, str, str, str]]:
+    n = len(stream)
+    max_sym = 0
+    while max_sym < n // 2 and stream[max_sym] == stream[-1 - max_sym]:
+        max_sym += 1
+    return [(k, stream[k:-k], stream[k - 1], stream[-k]) for k in range(1, max_sym + 1)]
 
 
 class _TrieNode:
@@ -126,8 +377,7 @@ class _MorseTrie:
         idx = start
         n = len(stream)
         while idx < n:
-            sym = stream[idx]
-            node = node.children.get(sym)
+            node = node.children.get(stream[idx])
             if node is None:
                 break
             idx += 1
@@ -136,86 +386,125 @@ class _MorseTrie:
         return matches
 
 
-def _encode_word(word: str) -> Optional[str]:
+def _fold_accents(word: str, accents: Dict[str, str]) -> str:
+    if not accents:
+        return word
+    return "".join(accents.get(ch, ch) for ch in word)
+
+
+def _encode_word(word: str, table: Dict[str, str]) -> Optional[str]:
     parts = []
     for ch in word.upper():
-        code = ITU_MORSE.get(ch)
+        code = table.get(ch)
         if code is None:
             return None
-        parts.append(code)
+        parts.append(code.replace(" ", ""))
     return "".join(parts)
 
 
-@lru_cache(maxsize=8)
-def _load_trie(lang: str) -> Tuple[_MorseTrie, int]:
+@lru_cache(maxsize=16)
+def _load_trie(
+    lang: str,
+    alphabet_key: str,
+    allow_single_letters: bool,
+    min_word_len: int,
+) -> Tuple[_MorseTrie, int]:
+    cfg = LANGUAGE_CONFIGS.get(lang, LANGUAGE_CONFIGS["en"])
+    table = ALPHABETS.get(alphabet_key, ALPHABETS[cfg["default_alphabet"]])
     trie = _MorseTrie()
-    freq_map = {
-        "en": "english_words_freq.txt",
-        "es": "es_freq.txt",
-        "fr": "fr_freq.txt",
-        "de": "de_freq.txt",
-        "it": "it_freq.txt",
-        "ru": "ru_freq.txt",
-    }
-    freq_path = DATA_DIR / freq_map.get(lang, "english_words_freq.txt")
-    enable_path = DATA_DIR / "enable1.txt" if lang == "en" else None
+    count = 0
+
+    if lang == "ja":
+        for w, lp in JAPANESE_WABUN_WORDS:
+            if len(w) < min_word_len:
+                continue
+            code = _encode_word(w, table)
+            if code:
+                trie.insert(code, w, lp)
+                count += 1
+        return trie, count
+
+    freq_file = cfg.get("freq_file")
+    enable_file = cfg.get("enable_file")
+    accents: Dict[str, str] = cfg.get("accents", {})
+    allowed_singles: Set[str] = cfg.get("single_letters", set())
 
     enable_words: Optional[Set[str]] = None
-    if enable_path and enable_path.exists():
-        enable_words = {l.strip().upper() for l in enable_path.read_text(encoding="utf-8", errors="ignore").splitlines() if l.strip()}
+    if enable_file:
+        enable_path = DATA_DIR / enable_file
+        if enable_path.exists():
+            enable_words = {
+                line.strip().upper()
+                for line in enable_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+                if line.strip()
+            }
 
     raw_counts: Dict[str, float] = {}
     total = 0.0
-    if freq_path.exists():
-        with freq_path.open("r", encoding="utf-8", errors="ignore") as f:
-            for line in f:
-                parts = line.strip().split()
-                if not parts:
-                    continue
-                w = parts[0].upper()
-                if enable_words is not None and w not in enable_words and w not in SUPPLEMENTAL_WORDS:
-                    continue
-                try:
-                    cnt = float(parts[1]) if len(parts) > 1 else 1000.0
-                except ValueError:
-                    cnt = 1000.0
-                raw_counts[w] = cnt
-                total += cnt
-                if len(raw_counts) >= 25000:
-                    break
+    if freq_file:
+        freq_path = DATA_DIR / freq_file
+        if freq_path.exists():
+            with freq_path.open("r", encoding="utf-8", errors="ignore") as f:
+                for line in f:
+                    parts = line.strip().split()
+                    if not parts:
+                        continue
+                    w = parts[0].upper()
+                    if enable_words is not None and w not in enable_words and w not in SUPPLEMENTAL_WORDS:
+                        continue
+                    try:
+                        cnt = float(parts[1]) if len(parts) > 1 else 1000.0
+                    except ValueError:
+                        cnt = 1000.0
+                    raw_counts[w] = max(raw_counts.get(w, 0.0), cnt)
+                    total += cnt
 
-    for w, sc in SUPPLEMENTAL_WORDS.items():
-        eq = (10 ** (sc - 1.0)) * 1000.0
-        if w not in raw_counts or raw_counts[w] < eq:
-            raw_counts[w] = eq
-            total += eq
+    if lang == "en":
+        for w, sc in SUPPLEMENTAL_WORDS.items():
+            eq = (10 ** (sc - 1.0)) * 1000.0
+            if w not in raw_counts or raw_counts[w] < eq:
+                raw_counts[w] = eq
+                total += eq
 
     total = max(total, 1.0)
-    count = 0
     for w, cnt in raw_counts.items():
-        if len(w) == 1 and w not in ("A", "I"):
+        if len(w) < min_word_len:
             continue
-        code = _encode_word(w)
-        if code:
-            lp = math.log10(cnt / total)
-            if len(w) == 1:
-                lp = min(lp, -3.5)
-            trie.insert(code, w, lp)
-            count += 1
+        if len(w) == 1 and not allow_single_letters and w not in allowed_singles:
+            continue
+        encoded_w = _fold_accents(w, accents) if alphabet_key == "itu" else w
+        code = _encode_word(encoded_w, table)
+        if not code:
+            continue
+        lp = math.log10(cnt / total)
+        if len(w) == 1 and not allow_single_letters:
+            lp = min(lp, -3.5)
+        trie.insert(code, w, lp)
+        count += 1
+
     return trie, count
 
 
-def _beam_decode(stream: str, trie: _MorseTrie, beam_width: int = 120) -> List[Tuple[float, List[str]]]:
+def _beam_decode(
+    stream: str,
+    trie: _MorseTrie,
+    beam_width: int,
+    max_permutations: int,
+    should_abort: Callable[[], bool],
+) -> List[Tuple[float, List[str]]]:
     n = len(stream)
     if n == 0:
         return []
     dp: Dict[int, List[Tuple[float, List[str]]]] = {0: [(0.0, [])]}
     for i in range(n):
+        if should_abort():
+            return []
         if i not in dp:
             continue
+        current = dp[i]
         for nxt_i, word, lp in trie.match_prefixes(stream, i):
             bucket = dp.setdefault(nxt_i, [])
-            for sc, words in dp[i]:
+            for sc, words in current:
                 bucket.append((sc + lp, words + [word]))
         for k in list(dp.keys()):
             if k > i and len(dp[k]) > beam_width:
@@ -223,7 +512,40 @@ def _beam_decode(stream: str, trie: _MorseTrie, beam_width: int = 120) -> List[T
                 dp[k] = dp[k][:beam_width]
     finals = dp.get(n, [])
     finals.sort(key=lambda x: x[0], reverse=True)
-    return finals[:15]
+    if max_permutations > 0:
+        return finals[:max_permutations]
+    return finals
+
+
+def _dfs_decode(
+    stream: str,
+    trie: _MorseTrie,
+    max_permutations: int,
+    should_abort: Callable[[], bool],
+) -> List[Tuple[float, List[str]]]:
+    n = len(stream)
+    if n == 0:
+        return []
+    results: List[Tuple[float, List[str]]] = []
+
+    def dfs(idx: int, score: float, path: List[str]) -> None:
+        if should_abort():
+            return
+        if max_permutations > 0 and len(results) >= max_permutations:
+            return
+        if idx == n:
+            results.append((score, list(path)))
+            return
+        for nxt_i, word, lp in trie.match_prefixes(stream, idx):
+            if should_abort():
+                return
+            path.append(word)
+            dfs(nxt_i, score + lp, path)
+            path.pop()
+
+    dfs(0, 0.0, [])
+    results.sort(key=lambda x: x[0], reverse=True)
+    return results
 
 
 def solve(
@@ -233,13 +555,27 @@ def solve(
 ) -> Generator[Dict[str, Any], None, None]:
     raw_text = str(state.get("text", ""))
     mode = str(params.get("mode") or state.get("mode") or "Smooshed Word Beam Search")
-    lang = str(params.get("language") or state.get("language") or "en")
+    lang = str(params.get("language") or state.get("language") or "en").lower().strip()
+    if lang not in LANGUAGE_CONFIGS:
+        lang = "en"
+    cfg = LANGUAGE_CONFIGS[lang]
+
+    alpha_param = str(params.get("alphabet") or "auto").lower().strip()
+    alphabet_key = cfg["default_alphabet"] if alpha_param == "auto" or alpha_param not in ALPHABETS else alpha_param
+    table = ALPHABETS[alphabet_key]
+
+    all_transforms = bool(params.get("all_transforms", True))
+    use_chops = bool(params.get("chops", False))
+    beam_width = _parse_int(params.get("beam_width"), 500, minimum=10, maximum=5000)
+    max_permutations = _parse_int(params.get("max_permutations"), 1000, minimum=0, maximum=10000)
+    min_word_len = _parse_int(params.get("min_word_len"), 1, minimum=1, maximum=20)
+    allow_single_letters = bool(params.get("allow_single_letters", False))
 
     yield {
         "type": "start",
         "state": {"text": raw_text, "mode": mode, "language": lang, "output": "", "candidates": []},
         "highlights": {},
-        "desc": f"Processing Morse signal ({mode}, lang={lang})",
+        "desc": f"Processing Morse signal ({mode}, lang={lang}, alphabet={alphabet_key})",
         "stats": {"raw_len": len(raw_text)},
     }
 
@@ -248,37 +584,39 @@ def solve(
 
     if mode == "Encode to Morse":
         words = raw_text.upper().split()
-        spaced = " / ".join(" ".join(ITU_MORSE.get(ch, "?") for ch in w) for w in words)
-        smooshed = "".join(ITU_MORSE.get(ch, "") for ch in raw_text.upper())
+        spaced = " / ".join(" ".join(table.get(ch, "?") for ch in w) for w in words)
+        smooshed = "".join(table.get(ch, "").replace(" ", "") for ch in raw_text.upper())
         cands = [
-            {"label": "Spaced ITU Morse", "text": spaced},
+            {"label": f"Spaced ({alphabet_key})", "text": spaced},
             {"label": "Smooshed (Unspaced)", "text": smooshed},
         ]
         yield {
             "type": "deduce",
             "state": {"text": raw_text, "mode": mode, "language": lang, "output": spaced, "candidates": cands},
             "highlights": {},
-            "desc": f"Mapped {len(words)} words deterministically via ITU table",
+            "desc": f"Mapped {len(words)} words deterministically via {alphabet_key} table",
             "stats": {"symbols": len(smooshed)},
         }
         yield {
             "type": "solution",
             "state": {"text": raw_text, "mode": mode, "language": lang, "output": spaced, "candidates": cands},
             "highlights": {},
-            "desc": f"Encoded {len(words)} words to ITU Morse",
+            "desc": f"Encoded {len(words)} words to Morse ({alphabet_key})",
             "stats": {"symbols": len(smooshed)},
         }
         return
 
     if mode == "Spaced Morse Decode":
-        rev_itu = {v: k for k, v in ITU_MORSE.items()}
+        rev_table: Dict[str, str] = {}
+        for ch, code in table.items():
+            rev_table.setdefault(code, ch)
         norm = _normalize_stream(raw_text, strip_spaces=False)
         word_chunks = re.split(r"\s*/\s*|\s{2,}", norm.strip())
         decoded_words = []
         for wc in word_chunks:
-            letters = [rev_itu.get(tok, "?") for tok in wc.split() if tok]
+            letters = [rev_table.get(tok, "?") for tok in wc.split() if tok]
             decoded_words.append("".join(letters))
-        out = " ".join(decoded_words)
+        out = _format_words(decoded_words, lang)
         yield {
             "type": "deduce",
             "state": {
@@ -286,10 +624,10 @@ def solve(
                 "mode": mode,
                 "language": lang,
                 "output": out,
-                "candidates": [{"label": "Spaced ITU", "text": out}],
+                "candidates": [{"label": f"Spaced ({alphabet_key})", "text": out}],
             },
             "highlights": {},
-            "desc": f"Matched {len(decoded_words)} spaced ITU code groups",
+            "desc": f"Matched {len(decoded_words)} spaced {alphabet_key} code groups",
             "stats": {"words": len(decoded_words)},
         }
         yield {
@@ -299,7 +637,7 @@ def solve(
                 "mode": mode,
                 "language": lang,
                 "output": out,
-                "candidates": [{"label": "Spaced ITU", "text": out}],
+                "candidates": [{"label": f"Spaced ({alphabet_key})", "text": out}],
             },
             "highlights": {},
             "desc": f"Decoded spaced Morse: {out}",
@@ -307,43 +645,58 @@ def solve(
         }
         return
 
-    # Smooshed Word Beam Search (checks Standard, Inverted, Reversed)
+    # Smooshed Word Beam Search or Exhaustive DFS
     norm = _normalize_stream(raw_text, strip_spaces=True)
-    trie, dict_size = _load_trie(lang)
-    inv = norm.translate(str.maketrans({".": "-", "-": "."}))
-    rev = norm[::-1]
-    variants = [("Standard", norm)]
-    if inv != norm:
-        variants.append(("Inverted (· <-> -)", inv))
-    if rev != norm and rev != inv:
-        variants.append(("Reversed", rev))
+    trie, dict_size = _load_trie(lang, alphabet_key, allow_single_letters, min_word_len)
+    exhaustive = mode == "Smooshed Exhaustive DFS"
 
-    all_cands: List[Dict[str, Any]] = []
+    levels: List[Tuple[str, str]] = [("Full", norm)]
+    if use_chops:
+        for k, sub_s, l_t, r_t in _compute_symmetric_chops(norm):
+            levels.append((f"Chop {k} (-'{l_t}'/'{r_t}')", sub_s))
+
+    scored_cands: List[Tuple[float, Dict[str, Any]]] = []
     best_output = ""
-    for vname, stream in variants:
-        if should_abort():
-            return
-        hits = _beam_decode(stream, trie)
-        for score, words in hits[:6]:
-            txt = " ".join(words)
-            if not best_output:
-                best_output = txt
-            all_cands.append({"label": f"{vname} (score {score:.2f})", "text": txt})
-        yield {
-            "type": "explore",
-            "state": {
-                "text": raw_text,
-                "mode": mode,
-                "language": lang,
-                "output": best_output,
-                "candidates": list(all_cands),
-            },
-            "highlights": {},
-            "desc": f"Beam search ({vname}): found {len(hits)} word-trie segmentations",
-            "stats": {"dict_words": dict_size, "candidates": len(all_cands)},
-        }
+    best_score = float("-inf")
 
-    if not all_cands:
+    for level_label, level_stream in levels:
+        variants = _get_all_signal_variants(level_stream) if all_transforms else [("Standard", level_stream)]
+        for vname, stream in variants:
+            if should_abort():
+                return
+            if exhaustive:
+                hits = _dfs_decode(stream, trie, max_permutations, should_abort)
+            else:
+                hits = _beam_decode(stream, trie, beam_width, max_permutations, should_abort)
+            if should_abort():
+                return
+
+            prefix = vname if level_label == "Full" else f"{level_label} · {vname}"
+            for score, words in hits:
+                txt = _format_words(words, lang)
+                if score > best_score or not best_output:
+                    best_score = score
+                    best_output = txt
+                scored_cands.append((score, {"label": f"{prefix} (score {score:.2f})", "text": txt}))
+
+            scored_cands.sort(key=lambda item: item[0], reverse=True)
+            sorted_cands = [item[1] for item in scored_cands]
+
+            yield {
+                "type": "explore",
+                "state": {
+                    "text": raw_text,
+                    "mode": mode,
+                    "language": lang,
+                    "output": best_output,
+                    "candidates": sorted_cands,
+                },
+                "highlights": {},
+                "desc": f"{'DFS' if exhaustive else 'Beam'} ({prefix}): found {len(hits)} word-trie segmentations",
+                "stats": {"dict_words": dict_size, "candidates": len(sorted_cands)},
+            }
+
+    if not scored_cands:
         yield {
             "type": "failed",
             "state": {"text": raw_text, "mode": mode, "language": lang, "output": "", "candidates": []},
@@ -353,6 +706,7 @@ def solve(
         }
         return
 
+    all_cands = [item[1] for item in scored_cands]
     yield {
         "type": "solution",
         "state": {
