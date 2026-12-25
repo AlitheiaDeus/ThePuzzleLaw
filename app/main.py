@@ -21,6 +21,7 @@ from .runner import JOBS, iter_solver_events, run_solver_sync
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 FAVORITES_FILE = Path(__file__).resolve().parent.parent / ".favorites.json"
+PREFS_FILE = Path(__file__).resolve().parent.parent / ".prefs.json"
 
 app = FastAPI(title="The Puzzle Law", version="2.0.0")
 
@@ -32,6 +33,10 @@ class SolveRequest(BaseModel):
 
 class FavoritesRequest(BaseModel):
     favorites: list[str] = Field(default_factory=list)
+
+
+class PrefsRequest(BaseModel):
+    theme: str = "chalk"
 
 
 def _read_favorites() -> list[str]:
@@ -49,6 +54,24 @@ def _read_favorites() -> list[str]:
 def _write_favorites(items: list[str]) -> list[str]:
     cleaned = sorted({str(x) for x in items if isinstance(x, str)})
     FAVORITES_FILE.write_text(json.dumps(cleaned, indent=2), encoding="utf-8")
+    return cleaned
+
+
+def _read_prefs() -> Dict[str, Any]:
+    try:
+        if not PREFS_FILE.exists():
+            return {"theme": "chalk"}
+        data = json.loads(PREFS_FILE.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return {"theme": str(data.get("theme") or "chalk")}
+    except Exception:
+        pass
+    return {"theme": "chalk"}
+
+
+def _write_prefs(theme: str) -> Dict[str, Any]:
+    cleaned = {"theme": str(theme or "chalk").strip() or "chalk"}
+    PREFS_FILE.write_text(json.dumps(cleaned, indent=2), encoding="utf-8")
     return cleaned
 
 
@@ -73,6 +96,16 @@ def get_favorites() -> Dict[str, Any]:
 @app.put("/api/favorites")
 def put_favorites(req: FavoritesRequest) -> Dict[str, Any]:
     return {"favorites": _write_favorites(req.favorites)}
+
+
+@app.get("/api/prefs")
+def get_prefs() -> Dict[str, Any]:
+    return _read_prefs()
+
+
+@app.put("/api/prefs")
+def put_prefs(req: PrefsRequest) -> Dict[str, Any]:
+    return _write_prefs(req.theme)
 
 
 @app.post("/api/solve/{slug}")
@@ -141,9 +174,9 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=0, help="Bind port (default: 0, auto-assign free port)")
     parser.add_argument(
         "--theme",
-        default="chalk",
+        default=None,
         choices=["chalk", "plum", "slate", "forge", "ramapillar"],
-        help="Initial UI theme (default: chalk)",
+        help="Optional UI theme override (defaults to saved .prefs.json theme)",
     )
     parser.add_argument("--no-browser", action="store_true", help="Do not auto-open browser")
     args = parser.parse_args()
@@ -154,8 +187,8 @@ def main() -> None:
             s.bind((args.host, 0))
             port = s.getsockname()[1]
 
-    APP_LAUNCH_THEME = args.theme
-    url = f"http://{args.host}:{port}/?theme={args.theme}"
+    APP_LAUNCH_THEME = args.theme or _read_prefs().get("theme", "chalk")
+    url = f"http://{args.host}:{port}/?theme={args.theme}" if args.theme else f"http://{args.host}:{port}/"
     if not args.no_browser:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
 

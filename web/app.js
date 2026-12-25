@@ -1102,7 +1102,7 @@ function updateThemeFavicon() {
   link.href = "data:image/svg+xml," + encodeURIComponent(svg);
 }
 
-function applyTheme(theme) {
+function applyTheme(theme, persist = false) {
   const found = THEMES.find((t) => t.id === theme) || THEMES[0];
   document.documentElement.setAttribute("data-theme", found.id);
   localStorage.setItem("tpl_theme", found.id);
@@ -1114,13 +1114,34 @@ function applyTheme(theme) {
     window.history.replaceState(null, "", url.toString());
   }
   updateThemeFavicon();
+  if (persist) {
+    fetch("/api/prefs", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ theme: found.id }),
+    }).catch(() => {});
+  }
+}
+
+async function syncThemeFromServer(urlTheme) {
+  if (urlTheme) return;
+  try {
+    const res = await fetch("/api/prefs");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data && data.theme) {
+      applyTheme(data.theme, false);
+    }
+  } catch {
+    // Ignore offline/network errors; localStorage fallback remains
+  }
 }
 
 function cycleTheme() {
   const cur = document.documentElement.getAttribute("data-theme");
   const idx = THEMES.findIndex((t) => t.id === cur);
   const next = THEMES[(idx + 1) % THEMES.length];
-  applyTheme(next.id);
+  applyTheme(next.id, true);
 }
 
 els.btnTheme.addEventListener("click", cycleTheme);
@@ -1215,7 +1236,8 @@ els.btnJsonApply.addEventListener("click", () => {
 async function init() {
   const urlTheme = new URLSearchParams(window.location.search).get("theme");
   const savedTheme = localStorage.getItem("tpl_theme");
-  applyTheme(urlTheme || savedTheme || "chalk");
+  applyTheme(urlTheme || savedTheme || "chalk", false);
+  await syncThemeFromServer(urlTheme);
 
   state.favorites = await fetchFavorites();
   const resp = await fetch("/api/solvers");

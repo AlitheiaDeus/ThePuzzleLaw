@@ -754,9 +754,9 @@ def test_tower_of_hanoi_edges_and_abort():
 def test_morse_ngram_rescore_and_tl_lexicon(tmp_path, monkeypatch):
     from solvers import morse_decoder
 
-    # Tagalog & EN/TL lexicons load and decode without error
+    # Tagalog lexicon loads and deprecated en_tl is retired
     assert "tl" in morse_decoder.LANGUAGE_CONFIGS
-    assert "en_tl" in morse_decoder.LANGUAGE_CONFIGS
+    assert "en_tl" not in morse_decoder.LANGUAGE_CONFIGS
     for lang in ("tl", "en_tl"):
         trie, count = morse_decoder._load_trie(lang, "itu", False, 1)
         assert count > 1000
@@ -1241,9 +1241,9 @@ def test_ring_swap_edge_cases():
 def test_morse_ngram_rescore_and_tl_lexicon(tmp_path, monkeypatch):
     from solvers import morse_decoder
 
-    # Tagalog & EN/TL lexicons load and decode without error
+    # Tagalog lexicon loads and deprecated en_tl is retired
     assert "tl" in morse_decoder.LANGUAGE_CONFIGS
-    assert "en_tl" in morse_decoder.LANGUAGE_CONFIGS
+    assert "en_tl" not in morse_decoder.LANGUAGE_CONFIGS
     for lang in ("tl", "en_tl"):
         trie, count = morse_decoder._load_trie(lang, "itu", False, 1)
         assert count > 1000

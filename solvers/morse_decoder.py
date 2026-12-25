@@ -5,6 +5,7 @@ trie dictionary, beam search, exhaustive DFS, 4-way signal transforms, symmetric
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from functools import lru_cache
@@ -12,6 +13,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Generator, List, Optional, Set, Tuple
 
 DATA_DIR = Path(__file__).resolve().parent / "data" / "morse"
+GLOSS_DIR = DATA_DIR / "gloss"
 
 # ----------------------------------------------------------------------
 # 1. Morse Alphabets
@@ -174,14 +176,125 @@ LANGUAGE_CONFIGS: Dict[str, Dict[str, Any]] = {
         "single_letters": {"O", "E"},
         "accents": {"Ñ": "N"},
     },
-    "en_tl": {
-        "name": "English + Tagalog",
+    "haw": {
+        "name": "Hawaiian",
         "default_alphabet": "itu",
-        "freq_file": "english_words_freq.txt",
-        "extra_freq_files": ["tl_freq.txt"],
+        "freq_file": "haw_freq.txt",
         "enable_file": None,
-        "single_letters": {"A", "I", "O"},
-        "accents": {"Ñ": "N"},
+        "single_letters": {"A", "E", "I", "O", "U"},
+        "accents": {"Ā": "A", "Ē": "E", "Ī": "I", "Ō": "O", "Ū": "U"},
+    },
+    "pt": {
+        "name": "Portuguese",
+        "default_alphabet": "continental",
+        "freq_file": "pt_freq.txt",
+        "enable_file": None,
+        "single_letters": {"A", "E", "O"},
+        "accents": {"Á": "A", "À": "A", "Â": "A", "Ã": "A", "É": "E", "Ê": "E", "Í": "I", "Ó": "O", "Ô": "O", "Õ": "O", "Ú": "U", "Ç": "C"},
+    },
+    "nl": {
+        "name": "Dutch",
+        "default_alphabet": "continental",
+        "freq_file": "nl_freq.txt",
+        "enable_file": None,
+        "single_letters": {"U"},
+        "accents": {"Á": "A", "É": "E", "Ë": "E", "Í": "I", "Ï": "I", "Ó": "O", "Ö": "O", "Ú": "U", "Ü": "U"},
+    },
+    "pl": {
+        "name": "Polish",
+        "default_alphabet": "continental",
+        "freq_file": "pl_freq.txt",
+        "enable_file": None,
+        "single_letters": {"I", "W", "Z", "O", "A", "U"},
+        "accents": {"Ą": "A", "Ć": "C", "Ę": "E", "Ł": "L", "Ń": "N", "Ó": "O", "Ś": "S", "Ź": "Z", "Ż": "Z"},
+    },
+    "sv": {
+        "name": "Swedish",
+        "default_alphabet": "continental",
+        "freq_file": "sv_freq.txt",
+        "enable_file": None,
+        "single_letters": {"I"},
+        "accents": {"Å": "A", "Ä": "A", "Ö": "O", "É": "E"},
+    },
+    "no": {
+        "name": "Norwegian",
+        "default_alphabet": "continental",
+        "freq_file": "no_freq.txt",
+        "enable_file": None,
+        "single_letters": {"I", "Å"},
+        "accents": {"Æ": "AE", "Ø": "O", "Å": "A", "É": "E"},
+    },
+    "da": {
+        "name": "Danish",
+        "default_alphabet": "continental",
+        "freq_file": "da_freq.txt",
+        "enable_file": None,
+        "single_letters": {"I"},
+        "accents": {"Æ": "AE", "Ø": "O", "Å": "A", "É": "E"},
+    },
+    "fi": {
+        "name": "Finnish",
+        "default_alphabet": "continental",
+        "freq_file": "fi_freq.txt",
+        "enable_file": None,
+        "single_letters": set(),
+        "accents": {"Ä": "A", "Ö": "O", "Å": "A"},
+    },
+    "cs": {
+        "name": "Czech",
+        "default_alphabet": "continental",
+        "freq_file": "cs_freq.txt",
+        "enable_file": None,
+        "single_letters": {"A", "I", "K", "O", "S", "U", "V", "Z"},
+        "accents": {"Á": "A", "Č": "C", "Ď": "D", "É": "E", "Ě": "E", "Í": "I", "Ň": "N", "Ó": "O", "Ř": "R", "Š": "S", "Ť": "T", "Ú": "U", "Ů": "U", "Ý": "Y", "Ž": "Z"},
+    },
+    "ro": {
+        "name": "Romanian",
+        "default_alphabet": "continental",
+        "freq_file": "ro_freq.txt",
+        "enable_file": None,
+        "single_letters": {"A", "E", "O", "Î"},
+        "accents": {"Ă": "A", "Â": "A", "Î": "I", "Ș": "S", "Ş": "S", "Ț": "T", "Ţ": "T"},
+    },
+    "tr": {
+        "name": "Turkish",
+        "default_alphabet": "continental",
+        "freq_file": "tr_freq.txt",
+        "enable_file": None,
+        "single_letters": {"O"},
+        "accents": {"Ç": "C", "Ğ": "G", "İ": "I", "Ö": "O", "Ş": "S", "Ü": "U"},
+    },
+    "id": {
+        "name": "Indonesian",
+        "default_alphabet": "itu",
+        "freq_file": "id_freq.txt",
+        "enable_file": None,
+        "single_letters": set(),
+        "accents": {},
+    },
+    "ms": {
+        "name": "Malay",
+        "default_alphabet": "itu",
+        "freq_file": "ms_freq.txt",
+        "enable_file": None,
+        "single_letters": set(),
+        "accents": {},
+    },
+    "vi": {
+        "name": "Vietnamese",
+        "default_alphabet": "itu",
+        "freq_file": "vi_freq.txt",
+        "enable_file": None,
+        "single_letters": set(),
+        "accents": {"Đ": "D"},
+    },
+    "uk": {
+        "name": "Ukrainian Cyrillic",
+        "default_alphabet": "cyrillic",
+        "freq_file": "uk_freq.txt",
+        "enable_file": None,
+        "single_letters": {"І", "В", "З", "У", "А", "О", "Я"},
+        "accents": {},
     },
 }
 
@@ -209,12 +322,36 @@ JAPANESE_WABUN_WORDS: List[Tuple[str, float]] = [
 KNOWN_DOTS = {".", "·", "•", "●", "○", "*", "0", "O", "o", "x", "X"}
 KNOWN_DASHES = {"-", "_", "—", "–", "―", "−", "1", "=", "~"}
 
+PRESETS: Dict[str, Dict[str, bool]] = {
+    "standard": {
+        "allow_standard": True,
+        "allow_inverted": False,
+        "allow_reversed": False,
+        "allow_inv_rev": False,
+        "chops": False,
+    },
+    "full_scan": {
+        "allow_standard": True,
+        "allow_inverted": True,
+        "allow_reversed": True,
+        "allow_inv_rev": True,
+        "chops": True,
+    },
+    "reverse_only": {
+        "allow_standard": False,
+        "allow_inverted": False,
+        "allow_reversed": True,
+        "allow_inv_rev": False,
+        "chops": False,
+    },
+}
+
 META: Dict[str, Any] = {
     "slug": "morse_decoder",
     "name": "Morse Decoder",
     "category": "Cipher",
     "renderer": "text",
-    "description": "Decodes spaced Morse, phonetic dit/dah, binary 0/1, and unspaced/smooshed Morse streams via Trie beam search or exhaustive DFS with 4-way transforms and symmetric chops.",
+    "description": "Decodes spaced Morse, phonetic dit/dah, binary 0/1, and unspaced/smooshed Morse streams via Trie beam search or exhaustive DFS with configurable transform, language, and split rules.",
     "initial_state": {
         "text": "",
     },
@@ -232,11 +369,29 @@ META: Dict[str, Any] = {
             ],
         },
         {
+            "key": "preset",
+            "label": "Rule Preset",
+            "type": "select",
+            "default": "custom",
+            "options": ["custom", "standard", "full_scan", "reverse_only"],
+            "presets": PRESETS,
+        },
+        {
             "key": "language",
             "label": "Lexicon Language",
             "type": "select",
             "default": "en",
-            "options": ["all", "en", "es", "fr", "de", "it", "ru", "ja", "tl", "en_tl"],
+            "options": [
+                "all", "en", "es", "fr", "de", "it", "ru", "ja", "tl",
+                "haw", "pt", "nl", "pl", "sv", "no", "da", "fi", "cs", "ro",
+                "tr", "id", "ms", "vi", "uk",
+            ],
+        },
+        {
+            "key": "lang_filter",
+            "label": "Language Filter (for 'all')",
+            "type": "text",
+            "default": "",
         },
         {
             "key": "ranking_model",
@@ -253,8 +408,26 @@ META: Dict[str, Any] = {
             "options": ["auto", "itu", "continental", "american", "cyrillic", "wabun"],
         },
         {
-            "key": "all_transforms",
-            "label": "All 4 Transforms (Std/Inv/Rev/Inv+Rev)",
+            "key": "allow_standard",
+            "label": "Transform: Standard",
+            "type": "bool",
+            "default": True,
+        },
+        {
+            "key": "allow_inverted",
+            "label": "Transform: Inverted (Dits <-> Dahs)",
+            "type": "bool",
+            "default": True,
+        },
+        {
+            "key": "allow_reversed",
+            "label": "Transform: Reversed (Right-to-Left)",
+            "type": "bool",
+            "default": True,
+        },
+        {
+            "key": "allow_inv_rev",
+            "label": "Transform: Inverted + Reversed",
             "type": "bool",
             "default": True,
         },
@@ -263,6 +436,12 @@ META: Dict[str, Any] = {
             "label": "Symmetric Bookend Chops",
             "type": "bool",
             "default": False,
+        },
+        {
+            "key": "max_words",
+            "label": "Max Words (0 = unlimited)",
+            "type": "text",
+            "default": "0",
         },
         {
             "key": "beam_width",
@@ -301,7 +480,7 @@ def _parse_int(val: Any, default: int, minimum: int = 0, maximum: int = 50000) -
 
 
 def _transliterate_word(word: str, lang: str) -> str:
-    if lang == "ru":
+    if lang in ("ru", "uk"):
         return "".join(CYRILLIC_TO_LATIN.get(ch, ch) for ch in word.upper())
     if lang == "ja":
         return "".join(KATAKANA_TO_ROMAJI.get(ch, ch) for ch in word)
@@ -310,10 +489,38 @@ def _transliterate_word(word: str, lang: str) -> str:
 
 def _format_words(words: List[str], lang: str) -> str:
     base = " ".join(words)
-    if lang in ("ru", "ja"):
+    if lang in ("ru", "uk", "ja"):
         trans = " ".join(_transliterate_word(w, lang) for w in words)
         return f"{base} [{trans}]"
     return base
+
+
+@lru_cache(maxsize=32)
+def _load_gloss(lang: str) -> Dict[str, str]:
+    if not lang or lang == "en":
+        return {}
+    path = GLOSS_DIR / f"{lang}.json"
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return {str(k).upper(): str(v) for k, v in data.items()}
+    except Exception:
+        pass
+    return {}
+
+
+def _gloss_words(words: List[str], lang: str) -> str:
+    if not lang or lang == "en":
+        return ""
+    gloss = _load_gloss(lang)
+    if not gloss:
+        return ""
+    hits = [f"{w}: {gloss[w]}" for w in (x.upper() for x in words) if w in gloss]
+    if len(words) == 1 and len(hits) == 1:
+        return gloss[words[0].upper()]
+    return " · ".join(hits)
 
 
 def _normalize_stream(raw_text: str, strip_spaces: bool = True) -> str:
@@ -352,21 +559,43 @@ def _normalize_stream(raw_text: str, strip_spaces: bool = True) -> str:
     return "".join(out)
 
 
-def _get_all_signal_variants(stream: str) -> List[Tuple[str, str]]:
+def _get_selected_variants(
+    stream: str,
+    allow_standard: bool = True,
+    allow_inverted: bool = True,
+    allow_reversed: bool = True,
+    allow_inv_rev: bool = True,
+) -> List[Tuple[str, str]]:
     inv = stream.translate(str.maketrans({".": "-", "-": "."}))
     rev = stream[::-1]
     inv_rev = inv[::-1]
-    variants: List[Tuple[str, str]] = [("Standard", stream)]
-    seen = {stream}
-    for label, variant in (
-        ("Inverted (Dits <-> Dahs)", inv),
-        ("Reversed (Right-to-Left)", rev),
-        ("Inverted + Reversed", inv_rev),
-    ):
-        if variant not in seen:
+    candidates = [
+        ("Standard", stream, allow_standard),
+        ("Inverted (Dits <-> Dahs)", inv, allow_inverted),
+        ("Reversed (Right-to-Left)", rev, allow_reversed),
+        ("Inverted + Reversed", inv_rev, allow_inv_rev),
+    ]
+    variants: List[Tuple[str, str]] = []
+    seen: Set[str] = set()
+    for label, variant, enabled in candidates:
+        if enabled and variant not in seen:
             seen.add(variant)
             variants.append((label, variant))
+    if not variants:
+        return [("Standard", stream)]
     return variants
+
+
+def _filter_languages(all_langs: List[str], lang_filter: str) -> List[str]:
+    raw = lang_filter.strip().lower()
+    if not raw:
+        return all_langs
+    tokens = [t.strip() for t in re.split(r"[,\s]+", raw) if t.strip()]
+    includes = [t for t in tokens if not t.startswith("-") and t in all_langs]
+    excludes = {t[1:] for t in tokens if t.startswith("-")}
+    base = includes if includes else all_langs
+    filtered = [l for l in base if l not in excludes]
+    return filtered if filtered else all_langs
 
 
 def _compute_symmetric_chops(stream: str) -> List[Tuple[int, str, str, str]]:
@@ -524,7 +753,7 @@ def _load_ngrams(lang: str) -> Tuple[Dict[Tuple[str, str], float], Dict[Tuple[st
     """
     bigrams: Dict[Tuple[str, str], float] = {}
     trigrams: Dict[Tuple[str, str, str], float] = {}
-    source_langs = ["en", "tl"] if lang == "en_tl" else [lang]
+    source_langs = [lang]
 
     for sl in source_langs:
         bi_path = DATA_DIR / f"{sl}_bigrams.txt"
@@ -592,8 +821,13 @@ def _rescore_words(
     bigrams, trigrams = _load_ngrams(lang)
     bonus = 0.0
     if bigrams and ranking_model in ("unigram+bigram", "unigram+bigram+trigram"):
-        bi_sum = sum(bigrams.get((words[i - 1], words[i]), 0.0) for i in range(1, len(words)))
-        bonus += bigram_weight * (bi_sum / max(1, len(words) - 1))
+        bi_hits = [bigrams.get((words[i - 1], words[i]), 0.0) for i in range(1, len(words))]
+        bi_sum = sum(bi_hits)
+        if bi_sum > 0.0:
+            bonus += bigram_weight * (bi_sum / max(1, len(words) - 1))
+        else:
+            # Multi-word splits with zero observed bigrams are usually coincidental fragments (e.g. "OH PA")
+            bonus -= 1.2
     if trigrams and ranking_model == "unigram+bigram+trigram" and len(words) >= 3:
         tri_sum = sum(trigrams.get((words[i - 2], words[i - 1], words[i]), 0.0) for i in range(2, len(words)))
         bonus += trigram_weight * (tri_sum / max(1, len(words) - 2))
@@ -679,8 +913,32 @@ def solve(
     alphabet_key = cfg["default_alphabet"] if alpha_param == "auto" or alpha_param not in ALPHABETS else alpha_param
     table = ALPHABETS[alphabet_key]
 
-    all_transforms = bool(params.get("all_transforms", True))
-    use_chops = bool(params.get("chops", False))
+    preset = str(params.get("preset") or "custom").lower().strip()
+    if preset in PRESETS:
+        p = PRESETS[preset]
+        allow_standard = p["allow_standard"]
+        allow_inverted = p["allow_inverted"]
+        allow_reversed = p["allow_reversed"]
+        allow_inv_rev = p["allow_inv_rev"]
+        use_chops = p["chops"]
+    elif "all_transforms" in params and not any(
+        k in params for k in ("allow_standard", "allow_inverted", "allow_reversed", "allow_inv_rev")
+    ):
+        all_t = bool(params.get("all_transforms", True))
+        allow_standard = True
+        allow_inverted = all_t
+        allow_reversed = all_t
+        allow_inv_rev = all_t
+        use_chops = bool(params.get("chops", False))
+    else:
+        allow_standard = bool(params.get("allow_standard", True))
+        allow_inverted = bool(params.get("allow_inverted", True))
+        allow_reversed = bool(params.get("allow_reversed", True))
+        allow_inv_rev = bool(params.get("allow_inv_rev", True))
+        use_chops = bool(params.get("chops", False))
+
+    lang_filter = str(params.get("lang_filter") or "")
+    max_words = _parse_int(params.get("max_words"), 0, minimum=0, maximum=100)
     ranking_model = str(params.get("ranking_model") or "unigram+bigram+trigram").lower().strip()
     if ranking_model not in ("unigram", "unigram+bigram", "unigram+bigram+trigram"):
         ranking_model = "unigram+bigram+trigram"
@@ -689,12 +947,26 @@ def solve(
     min_word_len = _parse_int(params.get("min_word_len"), 1, minimum=1, maximum=20)
     allow_single_letters = bool(params.get("allow_single_letters", False))
 
+    active_transforms = [
+        name for name, on in (
+            ("std", allow_standard),
+            ("inv", allow_inverted),
+            ("rev", allow_reversed),
+            ("inv+rev", allow_inv_rev),
+        ) if on
+    ] or ["std"]
+
     yield {
         "type": "start",
-        "state": {"text": raw_text, "mode": mode, "language": lang, "output": "", "candidates": []},
+        "state": {"text": raw_text, "mode": mode, "language": lang_param, "output": "", "candidates": []},
         "highlights": {},
-        "desc": f"Processing Morse signal ({mode}, lang={lang}, alphabet={alphabet_key})",
-        "stats": {"raw_len": len(raw_text)},
+        "desc": f"Processing Morse signal ({mode}, lang={lang_param}, alphabet={alphabet_key}, transforms={'+'.join(active_transforms)})",
+        "stats": {
+            "raw_len": len(raw_text),
+            "preset": preset,
+            "transforms": ",".join(active_transforms),
+            "max_words": max_words,
+        },
     }
 
     if should_abort():
@@ -771,14 +1043,14 @@ def solve(
         # Per-language fair leaderboard: score each language independently and keep top 5 per language
         per_lang_top: Dict[str, List[Tuple[float, str]]] = {}
         lang_margins: List[Tuple[float, str, float, str]] = []
-        target_langs = list(LANGUAGE_CONFIGS.keys())
+        target_langs = _filter_languages(list(LANGUAGE_CONFIGS.keys()), lang_filter)
         for lcode in target_langs:
             if should_abort():
                 return
             lcfg = LANGUAGE_CONFIGS[lcode]
             la_key = lcfg["default_alphabet"] if alpha_param == "auto" or alpha_param not in ALPHABETS else alpha_param
             ltrie, _ = _load_trie(lcode, la_key, allow_single_letters, min_word_len)
-            variants = _get_all_signal_variants(norm) if all_transforms else [("Standard", norm)]
+            variants = _get_selected_variants(norm, allow_standard, allow_inverted, allow_reversed, allow_inv_rev)
             l_scored: List[Tuple[float, str, str]] = []
             for vname, stream in variants:
                 if should_abort():
@@ -789,23 +1061,56 @@ def solve(
                     else _beam_decode(stream, ltrie, beam_width, max_permutations, should_abort)
                 )
                 for raw_score, words in hits:
+                    if max_words > 0 and len(words) > max_words:
+                        continue
                     sc = _rescore_words(words, lcode, ranking_model, raw_score)
-                    l_scored.append((sc, vname, _format_words(words, lcode)))
+                    l_scored.append((sc, vname, _format_words(words, lcode), _gloss_words(words, lcode)))
             if not l_scored:
                 continue
             l_scored.sort(key=lambda x: x[0], reverse=True)
             scores_only = [x[0] for x in l_scored]
             median_sc = scores_only[len(scores_only) // 2]
-            top_sc, top_v, top_txt = l_scored[0]
+            top_sc, top_v, top_txt, _ = l_scored[0]
             margin = top_sc - median_sc
             lang_margins.append((margin, lcode, top_sc, top_txt))
-            per_lang_top[lcode] = [(sc, f"[{lcode}] {v} (score {sc:.2f}, Δmed +{sc - median_sc:.2f})", txt) for sc, v, txt in l_scored[:5]]
+            per_lang_top[lcode] = [
+                {
+                    "lang": lcode,
+                    "transform": v,
+                    "score": round(sc, 2),
+                    "delta_med": round(sc - median_sc, 2),
+                    "gloss": gl,
+                    "label": f"[{lcode}] {v} (score {sc:.2f}, Δmed +{sc - median_sc:.2f})",
+                    "text": txt,
+                }
+                for sc, v, txt, gl in l_scored[:5]
+            ]
 
         lang_margins.sort(key=lambda x: x[0], reverse=True)
-        leaderboard_cands: List[Dict[str, Any]] = []
+        raw_cands: List[Dict[str, Any]] = []
         for margin, lcode, _, _ in lang_margins:
-            for _, label, txt in per_lang_top.get(lcode, []):
-                leaderboard_cands.append({"label": label, "text": txt})
+            for cand in per_lang_top.get(lcode, []):
+                raw_cands.append(cand)
+
+        # Post-op: deduplicate identical (output, transform) hits across languages
+        merged_map: Dict[Tuple[str, str], Dict[str, Any]] = {}
+        for cand in raw_cands:
+            key = (cand["text"], cand["transform"])
+            if key not in merged_map:
+                merged_map[key] = dict(cand)
+            else:
+                existing = merged_map[key]
+                langs = [l.strip() for l in existing["lang"].split(",") if l.strip()]
+                if cand["lang"] not in langs:
+                    langs.append(cand["lang"])
+                    existing["lang"] = ", ".join(langs)
+                if cand["score"] > existing["score"]:
+                    existing["score"] = cand["score"]
+                if cand["delta_med"] > existing["delta_med"]:
+                    existing["delta_med"] = cand["delta_med"]
+                if not existing.get("gloss") and cand.get("gloss"):
+                    existing["gloss"] = cand["gloss"]
+        leaderboard_cands = sorted(merged_map.values(), key=lambda c: c["score"], reverse=True)
 
         if not leaderboard_cands:
             yield {
@@ -828,8 +1133,15 @@ def solve(
                 "candidates": leaderboard_cands,
             },
             "highlights": {},
-            "desc": f"Auto leaderboard winner: [{best_lang}] {best_output} (Δmed +{best_margin:.2f}, {len(leaderboard_cands)} entries)",
-            "stats": {"languages": len(lang_margins), "candidates": len(leaderboard_cands)},
+            "desc": f"Auto leaderboard winner: [{best_lang}] {best_output} (Δmed +{best_margin:.2f}, score {best_sc:.2f}, {len(leaderboard_cands)} entries)",
+            "stats": {
+                "score": round(best_sc, 2),
+                "delta_med": round(best_margin, 2),
+                "languages": len(lang_margins),
+                "candidates": len(leaderboard_cands),
+                "transforms": ",".join(active_transforms),
+                "max_words": max_words,
+            },
         }
         return
 
@@ -845,7 +1157,7 @@ def solve(
     best_score = float("-inf")
 
     for level_label, level_stream in levels:
-        variants = _get_all_signal_variants(level_stream) if all_transforms else [("Standard", level_stream)]
+        variants = _get_selected_variants(level_stream, allow_standard, allow_inverted, allow_reversed, allow_inv_rev)
         for vname, stream in variants:
             if should_abort():
                 return
@@ -856,6 +1168,9 @@ def solve(
             if should_abort():
                 return
 
+            if max_words > 0:
+                hits = [(sc, w) for sc, w in hits if len(w) <= max_words]
+
             prefix = vname if level_label == "Full" else f"{level_label} · {vname}"
             for raw_score, words in hits:
                 score = _rescore_words(words, lang, ranking_model, raw_score)
@@ -863,7 +1178,19 @@ def solve(
                 if score > best_score or not best_output:
                     best_score = score
                     best_output = txt
-                scored_cands.append((score, {"label": f"{prefix} (score {score:.2f})", "text": txt}))
+                scored_cands.append(
+                    (
+                        score,
+                        {
+                            "lang": lang,
+                            "transform": prefix,
+                            "score": round(score, 2),
+                            "gloss": _gloss_words(words, lang),
+                            "label": f"{prefix} (score {score:.2f})",
+                            "text": txt,
+                        },
+                    )
+                )
 
             scored_cands.sort(key=lambda item: item[0], reverse=True)
             sorted_cands = [item[1] for item in scored_cands]
@@ -893,6 +1220,11 @@ def solve(
         return
 
     all_cands = [item[1] for item in scored_cands]
+    scores_only = [item[0] for item in scored_cands]
+    median_score = scores_only[len(scores_only) // 2]
+    delta_med = best_score - median_score
+    for cand in all_cands:
+        cand["delta_med"] = round(float(cand.get("score", 0.0)) - median_score, 2)
     yield {
         "type": "solution",
         "state": {
@@ -903,6 +1235,13 @@ def solve(
             "candidates": all_cands,
         },
         "highlights": {},
-        "desc": f"Top match: {best_output} ({len(all_cands)} candidates)",
-        "stats": {"dict_words": dict_size, "candidates": len(all_cands)},
+        "desc": f"Top match: {best_output} (score {best_score:.2f}, Δmed +{delta_med:.2f}, {len(all_cands)} candidates)",
+        "stats": {
+            "score": round(best_score, 2),
+            "delta_med": round(delta_med, 2),
+            "dict_words": dict_size,
+            "candidates": len(all_cands),
+            "transforms": ",".join(active_transforms),
+            "max_words": max_words,
+        },
     }

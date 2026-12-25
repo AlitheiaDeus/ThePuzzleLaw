@@ -2237,9 +2237,9 @@ select option {
   transform: translateY(-50%) translateX(calc(100% - 26px));
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   display: flex;
-  align-items: stretch;
+  align-items: center;
   z-index: 35;
-  max-height: calc(100% - 32px);
+  max-height: calc(100% - 96px);
 }
 
 .rules-drawer:hover,
@@ -2254,12 +2254,13 @@ select option {
 .rules-tab {
   width: 26px;
   flex-shrink: 0;
+  align-self: center;
   display: flex;
   align-items: center;
   justify-content: center;
   writing-mode: vertical-rl;
   text-orientation: mixed;
-  padding: 12px 0;
+  padding: 14px 0;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 1.4px;
@@ -2281,6 +2282,7 @@ select option {
 
 .rules-content {
   width: 248px;
+  max-height: calc(100vh - 200px);
   padding: 12px 14px;
   background: var(--panel-bg);
   border: 1px solid var(--border);
