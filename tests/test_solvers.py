@@ -750,6 +750,47 @@ def test_tower_of_hanoi_edges_and_abort():
     assert res_done["steps"][-1]["type"] == "solution"
     assert res_done["steps"][-1]["stats"]["moves"] == 0
 
+
+def test_morse_ngram_rescore_and_tl_lexicon(tmp_path, monkeypatch):
+    from solvers import morse_decoder
+
+    # Tagalog & EN/TL lexicons load and decode without error
+    assert "tl" in morse_decoder.LANGUAGE_CONFIGS
+    assert "en_tl" in morse_decoder.LANGUAGE_CONFIGS
+    for lang in ("tl", "en_tl"):
+        trie, count = morse_decoder._load_trie(lang, "itu", False, 1)
+        assert count > 1000
+        steps = list(
+            morse_decoder.solve(
+                {"text": ".... . .-.. .-.. ---"},
+                {"language": lang, "mode": "Spaced Morse Decode"},
+                lambda: False,
+            )
+        )
+        assert steps[-1]["type"] == "solution"
+
+    # Graceful fallback when n-gram files are missing
+    morse_decoder._load_ngrams.cache_clear()
+    base = -10.0
+    assert morse_decoder._rescore_words(["FILS", "DE", "LA", "TERRE"], "fr", "unigram+bigram+trigram", base) == base
+
+    # Synthetic bigram/trigram tables boost matching sequences over unigram
+    bi_file = tmp_path / "fr_bigrams.txt"
+    bi_file.write_text("FILS DE 500\nDE LA 1000\nLA TERRE 400\n", encoding="utf-8")
+    tri_file = tmp_path / "fr_trigrams.txt"
+    tri_file.write_text("DE LA TERRE 300\n", encoding="utf-8")
+    monkeypatch.setattr(morse_decoder, "DATA_DIR", tmp_path)
+    morse_decoder._load_ngrams.cache_clear()
+
+    s_uni = morse_decoder._rescore_words(["FILS", "DE", "LA", "TERRE"], "fr", "unigram", base)
+    s_bi = morse_decoder._rescore_words(["FILS", "DE", "LA", "TERRE"], "fr", "unigram+bigram", base)
+    s_tri = morse_decoder._rescore_words(["FILS", "DE", "LA", "TERRE"], "fr", "unigram+bigram+trigram", base)
+    assert s_uni == base
+    assert s_bi > s_uni
+    assert s_tri > s_bi
+
+    morse_decoder._load_ngrams.cache_clear()
+
     # Optimal 3-peg 4-disk move count = 2^4 - 1 = 15
     res_opt = run_solver_sync(entry, {"pegs": [[4, 3, 2, 1], [], []]}, {"target_peg": "Last Peg"})
     assert res_opt["steps"][-1]["type"] == "solution"
@@ -1189,6 +1230,47 @@ def test_ring_swap_edge_cases():
     assert res_done["ok"] is True
     assert res_done["steps"][-1]["type"] == "solution"
     assert res_done["steps"][-1]["stats"]["moves"] == 0
+
+
+def test_morse_ngram_rescore_and_tl_lexicon(tmp_path, monkeypatch):
+    from solvers import morse_decoder
+
+    # Tagalog & EN/TL lexicons load and decode without error
+    assert "tl" in morse_decoder.LANGUAGE_CONFIGS
+    assert "en_tl" in morse_decoder.LANGUAGE_CONFIGS
+    for lang in ("tl", "en_tl"):
+        trie, count = morse_decoder._load_trie(lang, "itu", False, 1)
+        assert count > 1000
+        steps = list(
+            morse_decoder.solve(
+                {"text": ".... . .-.. .-.. ---"},
+                {"language": lang, "mode": "Spaced Morse Decode"},
+                lambda: False,
+            )
+        )
+        assert steps[-1]["type"] == "solution"
+
+    # Graceful fallback when n-gram files are missing
+    morse_decoder._load_ngrams.cache_clear()
+    base = -10.0
+    assert morse_decoder._rescore_words(["FILS", "DE", "LA", "TERRE"], "fr", "unigram+bigram+trigram", base) == base
+
+    # Synthetic bigram/trigram tables boost matching sequences over unigram
+    bi_file = tmp_path / "fr_bigrams.txt"
+    bi_file.write_text("FILS DE 500\nDE LA 1000\nLA TERRE 400\n", encoding="utf-8")
+    tri_file = tmp_path / "fr_trigrams.txt"
+    tri_file.write_text("DE LA TERRE 300\n", encoding="utf-8")
+    monkeypatch.setattr(morse_decoder, "DATA_DIR", tmp_path)
+    morse_decoder._load_ngrams.cache_clear()
+
+    s_uni = morse_decoder._rescore_words(["FILS", "DE", "LA", "TERRE"], "fr", "unigram", base)
+    s_bi = morse_decoder._rescore_words(["FILS", "DE", "LA", "TERRE"], "fr", "unigram+bigram", base)
+    s_tri = morse_decoder._rescore_words(["FILS", "DE", "LA", "TERRE"], "fr", "unigram+bigram+trigram", base)
+    assert s_uni == base
+    assert s_bi > s_uni
+    assert s_tri > s_bi
+
+    morse_decoder._load_ngrams.cache_clear()
 
 
 

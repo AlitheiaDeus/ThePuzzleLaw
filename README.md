@@ -43,8 +43,9 @@ Cycle themes anytime from the top bar (**Theme** button) or via URL (`?theme=for
 
 - **Path Puzzles**: Block Escape (merged pieces, ice, portals, lockstep chains), Flood, Liquid Sorter, Maze Navigator (square & hex, edge walls, weighted terrain), Numberlink, Peg Solitaire, Rubik's Cube, Sliding Tile.
 - **Logic & Grid Puzzles**: Chess Attack (Queens & Rook+King), Lights Out, Nonogram, Palisade, Polyomino Tiling, Slitherlink, Poly-Slitherlink (Square, Hex, Triangular, 3-4-6-4), Sudoku, Unruly, Urjo.
-- **Ciphers & Signals**: Cipher Suite (Caesar/ROT, Atbash, Vigenère, Base64/Hex/Binary, frequency bars) and Morse Decoder (spaced, phonetic, binary, and unspaced/smooshed streams).
+- **Ciphers & Signals**: Cipher Suite (Caesar/ROT, Atbash, Vigenère, Base64/Hex/Binary, frequency bars) and Morse Decoder (spaced, phonetic, binary, and unspaced/smooshed streams across `en`, `es`, `fr`, `de`, `it`, `ru`, `ja`, `tl`, and `en_tl`, with **unigram + bigram + trigram** re-ranking).
 - **Live Playback**: Pause, step forward/back, scrub the color-coded timeline (deductions, explorations, backtracks, solution), or inspect/edit any board as raw JSON.
+- **Persistent Favorites**: Starred puzzles are saved server-side to `.favorites.json` so they persist across restarts even when using an ephemeral port (`--port 0`).
 
 ---
 

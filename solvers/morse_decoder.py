@@ -166,6 +166,23 @@ LANGUAGE_CONFIGS: Dict[str, Dict[str, Any]] = {
         "single_letters": set(),
         "accents": {},
     },
+    "tl": {
+        "name": "Tagalog",
+        "default_alphabet": "itu",
+        "freq_file": "tl_freq.txt",
+        "enable_file": None,
+        "single_letters": {"O", "E"},
+        "accents": {"Ñ": "N"},
+    },
+    "en_tl": {
+        "name": "English + Tagalog",
+        "default_alphabet": "itu",
+        "freq_file": "english_words_freq.txt",
+        "extra_freq_files": ["tl_freq.txt"],
+        "enable_file": None,
+        "single_letters": {"A", "I", "O"},
+        "accents": {"Ñ": "N"},
+    },
 }
 
 SUPPLEMENTAL_WORDS: Dict[str, float] = {
@@ -219,7 +236,14 @@ META: Dict[str, Any] = {
             "label": "Lexicon Language",
             "type": "select",
             "default": "en",
-            "options": ["en", "es", "fr", "de", "it", "ru", "ja"],
+            "options": ["en", "es", "fr", "de", "it", "ru", "ja", "tl", "en_tl"],
+        },
+        {
+            "key": "ranking_model",
+            "label": "Ranking Model",
+            "type": "select",
+            "default": "unigram+bigram+trigram",
+            "options": ["unigram", "unigram+bigram", "unigram+bigram+trigram"],
         },
         {
             "key": "alphabet",
@@ -441,16 +465,24 @@ def _load_trie(
 
     raw_counts: Dict[str, float] = {}
     total = 0.0
+    freq_files: List[str] = []
     if freq_file:
-        freq_path = DATA_DIR / freq_file
+        freq_files.append(freq_file)
+    for extra in cfg.get("extra_freq_files") or []:
+        if extra:
+            freq_files.append(extra)
+
+    for fname in freq_files:
+        freq_path = DATA_DIR / fname
         if freq_path.exists():
+            is_primary_en = fname == "english_words_freq.txt"
             with freq_path.open("r", encoding="utf-8", errors="ignore") as f:
                 for line in f:
                     parts = line.strip().split()
                     if not parts:
                         continue
                     w = parts[0].upper()
-                    if enable_words is not None and w not in enable_words and w not in SUPPLEMENTAL_WORDS:
+                    if is_primary_en and enable_words is not None and w not in enable_words and w not in SUPPLEMENTAL_WORDS:
                         continue
                     try:
                         cnt = float(parts[1]) if len(parts) > 1 else 1000.0
@@ -459,7 +491,7 @@ def _load_trie(
                     raw_counts[w] = max(raw_counts.get(w, 0.0), cnt)
                     total += cnt
 
-    if lang == "en":
+    if lang in ("en", "en_tl"):
         for w, sc in SUPPLEMENTAL_WORDS.items():
             eq = (10 ** (sc - 1.0)) * 1000.0
             if w not in raw_counts or raw_counts[w] < eq:
@@ -483,6 +515,86 @@ def _load_trie(
         count += 1
 
     return trie, count
+
+
+@lru_cache(maxsize=16)
+def _load_ngrams(lang: str) -> Tuple[Dict[Tuple[str, str], float], Dict[Tuple[str, str, str], float]]:
+    """Load optional pruned bigram/trigram tables (<lang>_bigrams.txt, <lang>_trigrams.txt).
+    Format: `w1 w2 count` / `w1 w2 w3 count`. Returns log-scaled bonus dicts; empty if missing.
+    """
+    bigrams: Dict[Tuple[str, str], float] = {}
+    trigrams: Dict[Tuple[str, str, str], float] = {}
+    source_langs = ["en", "tl"] if lang == "en_tl" else [lang]
+
+    for sl in source_langs:
+        bi_path = DATA_DIR / f"{sl}_bigrams.txt"
+        if bi_path.exists():
+            raw_bi: List[Tuple[Tuple[str, str], float]] = []
+            total_bi = 0.0
+            with bi_path.open("r", encoding="utf-8", errors="ignore") as f:
+                for line in f:
+                    parts = line.strip().split()
+                    if len(parts) < 3:
+                        continue
+                    try:
+                        cnt = float(parts[2])
+                    except ValueError:
+                        continue
+                    if cnt <= 0:
+                        continue
+                    raw_bi.append(((parts[0].upper(), parts[1].upper()), cnt))
+                    total_bi += cnt
+            total_bi = max(total_bi, 1.0)
+            for key, cnt in raw_bi:
+                val = math.log10(cnt / total_bi) + 6.0  # positive bonus for common pairs
+                if val > bigrams.get(key, float("-inf")):
+                    bigrams[key] = max(0.0, val)
+
+        tri_path = DATA_DIR / f"{sl}_trigrams.txt"
+        if tri_path.exists():
+            raw_tri: List[Tuple[Tuple[str, str, str], float]] = []
+            total_tri = 0.0
+            with tri_path.open("r", encoding="utf-8", errors="ignore") as f:
+                for line in f:
+                    parts = line.strip().split()
+                    if len(parts) < 4:
+                        continue
+                    try:
+                        cnt = float(parts[3])
+                    except ValueError:
+                        continue
+                    if cnt <= 0:
+                        continue
+                    raw_tri.append(((parts[0].upper(), parts[1].upper(), parts[2].upper()), cnt))
+                    total_tri += cnt
+            total_tri = max(total_tri, 1.0)
+            for key, cnt in raw_tri:
+                val = math.log10(cnt / total_tri) + 6.5
+                if val > trigrams.get(key, float("-inf")):
+                    trigrams[key] = max(0.0, val)
+
+    return bigrams, trigrams
+
+
+def _rescore_words(
+    words: List[str],
+    lang: str,
+    ranking_model: str,
+    base_score: float,
+    bigram_weight: float = 0.35,
+    trigram_weight: float = 0.55,
+) -> float:
+    if ranking_model == "unigram" or len(words) < 2:
+        return base_score
+    bigrams, trigrams = _load_ngrams(lang)
+    bonus = 0.0
+    if bigrams and ranking_model in ("unigram+bigram", "unigram+bigram+trigram"):
+        for i in range(1, len(words)):
+            bonus += bigram_weight * bigrams.get((words[i - 1], words[i]), 0.0)
+    if trigrams and ranking_model == "unigram+bigram+trigram" and len(words) >= 3:
+        for i in range(2, len(words)):
+            bonus += trigram_weight * trigrams.get((words[i - 2], words[i - 1], words[i]), 0.0)
+    return base_score + bonus
 
 
 def _beam_decode(
@@ -566,6 +678,9 @@ def solve(
 
     all_transforms = bool(params.get("all_transforms", True))
     use_chops = bool(params.get("chops", False))
+    ranking_model = str(params.get("ranking_model") or "unigram+bigram+trigram").lower().strip()
+    if ranking_model not in ("unigram", "unigram+bigram", "unigram+bigram+trigram"):
+        ranking_model = "unigram+bigram+trigram"
     beam_width = _parse_int(params.get("beam_width"), 500, minimum=10, maximum=5000)
     max_permutations = _parse_int(params.get("max_permutations"), 1000, minimum=0, maximum=10000)
     min_word_len = _parse_int(params.get("min_word_len"), 1, minimum=1, maximum=20)
@@ -672,7 +787,8 @@ def solve(
                 return
 
             prefix = vname if level_label == "Full" else f"{level_label} · {vname}"
-            for score, words in hits:
+            for raw_score, words in hits:
+                score = _rescore_words(words, lang, ranking_model, raw_score)
                 txt = _format_words(words, lang)
                 if score > best_score or not best_output:
                     best_score = score
