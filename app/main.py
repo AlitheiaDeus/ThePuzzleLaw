@@ -20,6 +20,7 @@ from .registry import discover_solvers, list_solver_metadata
 from .runner import JOBS, iter_solver_events, run_solver_sync
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+FAVORITES_FILE = Path(__file__).resolve().parent.parent / ".favorites.json"
 
 app = FastAPI(title="The Puzzle Law", version="2.0.0")
 
@@ -27,6 +28,28 @@ app = FastAPI(title="The Puzzle Law", version="2.0.0")
 class SolveRequest(BaseModel):
     state: Dict[str, Any] = Field(default_factory=dict)
     params: Dict[str, Any] = Field(default_factory=dict)
+
+
+class FavoritesRequest(BaseModel):
+    favorites: list[str] = Field(default_factory=list)
+
+
+def _read_favorites() -> list[str]:
+    try:
+        if not FAVORITES_FILE.exists():
+            return []
+        data = json.loads(FAVORITES_FILE.read_text(encoding="utf-8"))
+        if isinstance(data, list):
+            return sorted({str(x) for x in data if isinstance(x, str)})
+    except Exception:
+        pass
+    return []
+
+
+def _write_favorites(items: list[str]) -> list[str]:
+    cleaned = sorted({str(x) for x in items if isinstance(x, str)})
+    FAVORITES_FILE.write_text(json.dumps(cleaned, indent=2), encoding="utf-8")
+    return cleaned
 
 
 APP_LAUNCH_THEME = "chalk"
@@ -40,6 +63,16 @@ def health() -> Dict[str, Any]:
 @app.get("/api/solvers")
 def get_solvers() -> Dict[str, Any]:
     return {"solvers": list_solver_metadata()}
+
+
+@app.get("/api/favorites")
+def get_favorites() -> Dict[str, Any]:
+    return {"favorites": _read_favorites()}
+
+
+@app.put("/api/favorites")
+def put_favorites(req: FavoritesRequest) -> Dict[str, Any]:
+    return {"favorites": _write_favorites(req.favorites)}
 
 
 @app.post("/api/solve/{slug}")

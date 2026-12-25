@@ -478,10 +478,40 @@ function loadFavorites() {
 }
 
 function saveFavorites() {
+  const list = [...state.favorites];
   try {
-    localStorage.setItem(FAVORITES_KEY, JSON.stringify([...state.favorites]));
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify(list));
   } catch {
     // Ignore
+  }
+  fetch("/api/favorites", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ favorites: list }),
+  }).catch(() => {
+    // Ignore offline/network errors; localStorage cache remains
+  });
+}
+
+async function fetchFavorites() {
+  const local = loadFavorites();
+  try {
+    const resp = await fetch("/api/favorites");
+    if (!resp.ok) return local;
+    const data = await resp.json();
+    const remote = Array.isArray(data.favorites) ? data.favorites : [];
+    if (remote.length > 0) {
+      const merged = new Set(remote);
+      try {
+        localStorage.setItem(FAVORITES_KEY, JSON.stringify([...merged]));
+      } catch {
+        // Ignore
+      }
+      return merged;
+    }
+    return local;
+  } catch {
+    return local;
   }
 }
 
@@ -1187,7 +1217,7 @@ async function init() {
   const savedTheme = localStorage.getItem("tpl_theme");
   applyTheme(urlTheme || savedTheme || "chalk");
 
-  state.favorites = loadFavorites();
+  state.favorites = await fetchFavorites();
   const resp = await fetch("/api/solvers");
   const data = await resp.json();
   state.solvers = data.solvers || [];

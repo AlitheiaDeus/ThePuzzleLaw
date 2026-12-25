@@ -28,3 +28,6 @@ Thumbs.db
 # Agent steering documents (local-only)
 AGENTS.md
 GEMINI.md
+
+# Local user preferences
+.favorites.json

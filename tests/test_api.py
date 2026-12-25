@@ -42,3 +42,21 @@ def test_sync_solve_and_stream_endpoints():
     assert "event: job" in r_stream.text
     assert "event: step" in r_stream.text
     assert "event: done" in r_stream.text
+
+
+def test_favorites_persistence(tmp_path, monkeypatch):
+    import app.main as main_mod
+
+    monkeypatch.setattr(main_mod, "FAVORITES_FILE", tmp_path / ".favorites.json")
+
+    r_get = client.get("/api/favorites")
+    assert r_get.status_code == 200
+    assert r_get.json()["favorites"] == []
+
+    r_put = client.put("/api/favorites", json={"favorites": ["sudoku", "minesweeper", "sudoku"]})
+    assert r_put.status_code == 200
+    assert r_put.json()["favorites"] == ["minesweeper", "sudoku"]
+
+    r_get2 = client.get("/api/favorites")
+    assert r_get2.status_code == 200
+    assert r_get2.json()["favorites"] == ["minesweeper", "sudoku"]
