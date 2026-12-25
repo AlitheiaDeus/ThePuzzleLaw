@@ -770,9 +770,15 @@ def test_morse_ngram_rescore_and_tl_lexicon(tmp_path, monkeypatch):
         assert steps[-1]["type"] == "solution"
 
     # Graceful fallback when n-gram files are missing
+    empty_dir = tmp_path / "empty"
+    empty_dir.mkdir()
+    monkeypatch.setattr(morse_decoder, "DATA_DIR", empty_dir)
     morse_decoder._load_ngrams.cache_clear()
     base = -10.0
     assert morse_decoder._rescore_words(["FILS", "DE", "LA", "TERRE"], "fr", "unigram+bigram+trigram", base) == base
+
+    # Single-word coherence bonus avoids punishing standalone answers
+    assert morse_decoder._rescore_words(["CHOCOLATE"], "en", "unigram+bigram+trigram", base) > base
 
     # Synthetic bigram/trigram tables boost matching sequences over unigram
     bi_file = tmp_path / "fr_bigrams.txt"
@@ -1251,9 +1257,15 @@ def test_morse_ngram_rescore_and_tl_lexicon(tmp_path, monkeypatch):
         assert steps[-1]["type"] == "solution"
 
     # Graceful fallback when n-gram files are missing
+    empty_dir = tmp_path / "empty"
+    empty_dir.mkdir()
+    monkeypatch.setattr(morse_decoder, "DATA_DIR", empty_dir)
     morse_decoder._load_ngrams.cache_clear()
     base = -10.0
     assert morse_decoder._rescore_words(["FILS", "DE", "LA", "TERRE"], "fr", "unigram+bigram+trigram", base) == base
+
+    # Single-word coherence bonus avoids punishing standalone answers
+    assert morse_decoder._rescore_words(["CHOCOLATE"], "en", "unigram+bigram+trigram", base) > base
 
     # Synthetic bigram/trigram tables boost matching sequences over unigram
     bi_file = tmp_path / "fr_bigrams.txt"

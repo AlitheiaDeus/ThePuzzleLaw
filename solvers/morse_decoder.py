@@ -236,7 +236,7 @@ META: Dict[str, Any] = {
             "label": "Lexicon Language",
             "type": "select",
             "default": "en",
-            "options": ["en", "es", "fr", "de", "it", "ru", "ja", "tl", "en_tl"],
+            "options": ["all", "en", "es", "fr", "de", "it", "ru", "ja", "tl", "en_tl"],
         },
         {
             "key": "ranking_model",
@@ -581,19 +581,22 @@ def _rescore_words(
     lang: str,
     ranking_model: str,
     base_score: float,
-    bigram_weight: float = 0.35,
-    trigram_weight: float = 0.55,
+    bigram_weight: float = 0.7,
+    trigram_weight: float = 0.9,
 ) -> float:
-    if ranking_model == "unigram" or len(words) < 2:
+    if ranking_model == "unigram":
         return base_score
+    if len(words) == 1:
+        # Avoid penalizing valid single-word answers for having zero word transitions
+        return base_score + (0.6 if len(words[0]) >= 4 else 0.0)
     bigrams, trigrams = _load_ngrams(lang)
     bonus = 0.0
     if bigrams and ranking_model in ("unigram+bigram", "unigram+bigram+trigram"):
-        for i in range(1, len(words)):
-            bonus += bigram_weight * bigrams.get((words[i - 1], words[i]), 0.0)
+        bi_sum = sum(bigrams.get((words[i - 1], words[i]), 0.0) for i in range(1, len(words)))
+        bonus += bigram_weight * (bi_sum / max(1, len(words) - 1))
     if trigrams and ranking_model == "unigram+bigram+trigram" and len(words) >= 3:
-        for i in range(2, len(words)):
-            bonus += trigram_weight * trigrams.get((words[i - 2], words[i - 1], words[i]), 0.0)
+        tri_sum = sum(trigrams.get((words[i - 2], words[i - 1], words[i]), 0.0) for i in range(2, len(words)))
+        bonus += trigram_weight * (tri_sum / max(1, len(words) - 2))
     return base_score + bonus
 
 
@@ -667,9 +670,9 @@ def solve(
 ) -> Generator[Dict[str, Any], None, None]:
     raw_text = str(state.get("text", ""))
     mode = str(params.get("mode") or state.get("mode") or "Smooshed Word Beam Search")
-    lang = str(params.get("language") or state.get("language") or "en").lower().strip()
-    if lang not in LANGUAGE_CONFIGS:
-        lang = "en"
+    lang_param = str(params.get("language") or state.get("language") or "en").lower().strip()
+    is_all_langs = lang_param == "all"
+    lang = "en" if is_all_langs or lang_param not in LANGUAGE_CONFIGS else lang_param
     cfg = LANGUAGE_CONFIGS[lang]
 
     alpha_param = str(params.get("alphabet") or "auto").lower().strip()
@@ -762,8 +765,75 @@ def solve(
 
     # Smooshed Word Beam Search or Exhaustive DFS
     norm = _normalize_stream(raw_text, strip_spaces=True)
-    trie, dict_size = _load_trie(lang, alphabet_key, allow_single_letters, min_word_len)
     exhaustive = mode == "Smooshed Exhaustive DFS"
+
+    if is_all_langs:
+        # Per-language fair leaderboard: score each language independently and keep top 5 per language
+        per_lang_top: Dict[str, List[Tuple[float, str]]] = {}
+        lang_margins: List[Tuple[float, str, float, str]] = []
+        target_langs = list(LANGUAGE_CONFIGS.keys())
+        for lcode in target_langs:
+            if should_abort():
+                return
+            lcfg = LANGUAGE_CONFIGS[lcode]
+            la_key = lcfg["default_alphabet"] if alpha_param == "auto" or alpha_param not in ALPHABETS else alpha_param
+            ltrie, _ = _load_trie(lcode, la_key, allow_single_letters, min_word_len)
+            variants = _get_all_signal_variants(norm) if all_transforms else [("Standard", norm)]
+            l_scored: List[Tuple[float, str, str]] = []
+            for vname, stream in variants:
+                if should_abort():
+                    return
+                hits = (
+                    _dfs_decode(stream, ltrie, max_permutations, should_abort)
+                    if exhaustive
+                    else _beam_decode(stream, ltrie, beam_width, max_permutations, should_abort)
+                )
+                for raw_score, words in hits:
+                    sc = _rescore_words(words, lcode, ranking_model, raw_score)
+                    l_scored.append((sc, vname, _format_words(words, lcode)))
+            if not l_scored:
+                continue
+            l_scored.sort(key=lambda x: x[0], reverse=True)
+            scores_only = [x[0] for x in l_scored]
+            median_sc = scores_only[len(scores_only) // 2]
+            top_sc, top_v, top_txt = l_scored[0]
+            margin = top_sc - median_sc
+            lang_margins.append((margin, lcode, top_sc, top_txt))
+            per_lang_top[lcode] = [(sc, f"[{lcode}] {v} (score {sc:.2f}, Δmed +{sc - median_sc:.2f})", txt) for sc, v, txt in l_scored[:5]]
+
+        lang_margins.sort(key=lambda x: x[0], reverse=True)
+        leaderboard_cands: List[Dict[str, Any]] = []
+        for margin, lcode, _, _ in lang_margins:
+            for _, label, txt in per_lang_top.get(lcode, []):
+                leaderboard_cands.append({"label": label, "text": txt})
+
+        if not leaderboard_cands:
+            yield {
+                "type": "failed",
+                "state": {"text": raw_text, "mode": mode, "language": "all", "output": "", "candidates": []},
+                "highlights": {},
+                "desc": f"No valid word segmentation found across any language for '{norm[:40]}'",
+                "stats": {"languages": len(target_langs)},
+            }
+            return
+
+        best_margin, best_lang, best_sc, best_output = lang_margins[0]
+        yield {
+            "type": "solution",
+            "state": {
+                "text": raw_text,
+                "mode": mode,
+                "language": "all",
+                "output": best_output,
+                "candidates": leaderboard_cands,
+            },
+            "highlights": {},
+            "desc": f"Auto leaderboard winner: [{best_lang}] {best_output} (Δmed +{best_margin:.2f}, {len(leaderboard_cands)} entries)",
+            "stats": {"languages": len(lang_margins), "candidates": len(leaderboard_cands)},
+        }
+        return
+
+    trie, dict_size = _load_trie(lang, alphabet_key, allow_single_letters, min_word_len)
 
     levels: List[Tuple[str, str]] = [("Full", norm)]
     if use_chops:
